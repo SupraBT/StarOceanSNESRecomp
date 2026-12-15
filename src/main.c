@@ -92,6 +92,42 @@ static long long replay_key_now(void) {
     }
 }
 
+/* Reloj del GRABADOR (SNESRECOMP_INPUT_LOG_CLOCK), independiente del de
+ * reproduccion: uno graba y el otro reproduce, y no tienen por que coincidir.
+ *
+ * Por que existe: el grabador sellaba con `snes_frame_counter`, que cuenta
+ * frames de HOST. Un frame de host puede cubrir muchos frames de invitado, asi
+ * que esa clave no es comparable ni con la propia traza de Mesen (que sella con
+ * el reloj del invitado) ni con el reloj que el reproductor espera cuando se
+ * le pasa SNESRECOMP_REPLAY_CLOCK. Grabar en `master` y luego comparar contra
+ * hardware exige que la clave sea del invitado desde el primer momento, no
+ * después de una conversión que ya no puede recuperar el instante real.
+ *
+ * `host` sigue siendo el default para no cambiar lo que las capturas ya escritas
+ * significan; `tools/input_rec.py record` pasa `master` explícito y el propio
+ * fichero lleva la cabecera `# clock:` para que no haga falta recordarlo. */
+static int s_input_log_clock = kReplayClockFrame;
+
+static void input_log_clock_init(void) {
+    const char *cm = getenv("SNESRECOMP_INPUT_LOG_CLOCK");
+    if (!cm || !*cm) return;
+    if (!strcmp(cm, "cpu") || !strcmp(cm, "guest-cpu-cycles"))
+        s_input_log_clock = 1;
+    else if (!strcmp(cm, "master") || !strcmp(cm, "guest-master-clocks"))
+        s_input_log_clock = 2;
+    else if (!strcmp(cm, "host") || !strcmp(cm, "host-frames"))
+        s_input_log_clock = 0;
+    else {
+        fprintf(stderr, "[inputlog] FATAL: unknown SNESRECOMP_INPUT_LOG_CLOCK='%s' "
+                        "(cpu|master|host); refusing to guess\n", cm);
+        exit(2);
+    }
+}
+
+static const char *input_log_clock_name(void) {
+    return s_input_log_clock == 1 ? "cpu" : s_input_log_clock == 2 ? "master" : "host";
+}
+
 static void replay_load(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[replay] cannot open '%s'\n", path); return; }
@@ -118,13 +154,32 @@ static void replay_load(const char *path) {
             }
         }
     }
-    char line[64];
+    char line[512];
     int up_pauses = 0;
     while (s_replay_count < kReplayMaxEvents && fgets(line, sizeof line, f)) {
+        /* Una linea mas larga que el buffer se parte en trozos y el trozo
+         * siguiente puede empezar por un digito: se descarta el resto para que
+         * no entre como evento suelto. */
+        {
+            size_t len = strlen(line);
+            if (len == sizeof line - 1 && line[len - 1] != '\n') {
+                int c;
+                while ((c = fgetc(f)) != EOF && c != '\n') { }
+            }
+        }
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        /* Cabeceras y lineas vacias. Un guion puede declarar '# clock: ...' y
+         * otras notas; sin este filtro, los trozos de una cabecera larga se
+         * contaban como entradas (medido: 201 en un guion de 199) y ademas
+         * dejaban una mascara basura aplicada al arrancar. */
+        if (*p == '#' || *p == '\0' || *p == '\r' || *p == '\n') continue;
         char *end = NULL;
-        long long fr = strtoll(line, &end, 10);
-        if (end == line) continue;
-        unsigned long mask = strtoul(end, NULL, 16);
+        long long fr = strtoll(p, &end, 10);
+        if (end == p) continue;
+        char *end2 = NULL;
+        unsigned long mask = strtoul(end, &end2, 16);
+        if (end2 == end) continue;   /* clave sin mascara: no es un evento */
         s_replay_events[s_replay_count].frame = fr;
         s_replay_events[s_replay_count].mask = (uint16_t)mask;
         /* Count Up presses: mask includes 0x10 and it is a press (previous
@@ -638,6 +693,27 @@ static void FillAudioBuffer(Uint8 *stream, int len) {
     static SDL_atomic_t first_cb;
     if (SDL_AtomicCAS(&first_cb, 0, 1))
         host_report_breadcrumb("first audio callback (len=%d)", len);
+    /* Guarda de arranque (2026-10-05).
+     *
+     * Esta funcion la llama el hilo de audio del dispositivo en cuanto se
+     * registra el get-callback, y ese hilo no espera a que el hilo principal
+     * termine el arranque. Con el orden anterior de las asignaciones habia una
+     * ventana en la que el anillo todavia no existia, con DOS fallos distintos:
+     *   - g_frames_per_block > 0 y g_audiobuffer == NULL: RtlRenderAudio
+     *     escribe con out == NULL y rtl_render_native() revienta con SEH
+     *     (desplazamiento de modulo 0x48A3, el mismo del crash espontaneo).
+     *   - g_frames_per_block == 0: rtl_render_native() hace
+     *     `if (frames <= 0) return;` sin escribir, g_audiobuffer_end sigue
+     *     apuntando a NULL y el `while (len != 0)` de mas abajo consume
+     *     n = min(len, 0) = 0 para siempre: cuelgue en vez de crash.
+     * El reordenamiento del arranque deja la ventana cerrada; esta guarda es
+     * la red de seguridad para cualquier otro camino que entre antes de
+     * tiempo. Se devuelve silencio, que es lo que el dispositivo recibiria de
+     * todas formas mientras el anillo se esta llenando. */
+    if (!g_audiobuffer || len <= 0) {
+        if (stream && len > 0) memset(stream, 0, (size_t)len);
+        return;
+    }
     if (!snesrecomp_sdl_lock_mutex(g_audio_mutex)) Die("Mutex lock failed!");
     while (len != 0) {
         if (g_audiobuffer_end - g_audiobuffer_cur == 0) {
@@ -1367,8 +1443,64 @@ int main(int argc, char** argv) {
         /* Passive input logger: only records (frame, joypad-state) changes when
          * SNESRECOMP_INPUT_LOG points at a file. Never overrides the keyboard. */
         const char *input_log_path = getenv("SNESRECOMP_INPUT_LOG");
-        if (input_log_path && *input_log_path)
-            g_input_log = fopen(input_log_path, "a");
+        if (input_log_path && *input_log_path) {
+            input_log_clock_init();
+            /* "a" (anexa) es el default porque el grabador tiene que poder
+             * partirse sin perder lo ya escrito. Pero anexar dos partidas en
+             * el mismo fichero las concatena y la segunda empieza en un reloj
+             * MENOR que el final de la primera: las claves dejan de ser
+             * monotonas y el reproductor, que las busca por dicotomia, devuelve
+             * una mascara arbitraria en vez de fallar. Por eso existe
+             * SNESRECOMP_INPUT_LOG_TRUNCATE, que es lo que usa
+             * `tools/input_rec.py record --fuerza` (y solo eso). */
+            int truncar = 0;
+            {
+                const char *tr = getenv("SNESRECOMP_INPUT_LOG_TRUNCATE");
+                truncar = (tr && *tr && strcmp(tr, "0") != 0);
+            }
+            g_input_log = fopen(input_log_path, truncar ? "w" : "a");
+            if (truncar)
+                fprintf(stderr, "[inputlog] TRUNCATE: %s (modo 'w')\n",
+                        input_log_path);
+            /* Cabecera auto-descriptiva SOLO si el fichero queda vacio: el
+             * grabador abre en modo "a" (dos partidas consecutivas se anexan) y
+             * `replay_load` ya salta las lineas que no parsean como numero, de
+             * modo que la cabecera no molesta a ningun reproductor.
+             *
+             * El tamano se mide con fseek/ftell y NO con un `ftell(...) == 0`
+             * directamente despues del fopen: en modo "a" el CRT de MSVC
+             * devuelve 0 nada mas abrir, y ese 0 seeria un "esta vacio" falso,
+             * con lo que anexar a un guion existente le anteponia una SEGUNDA
+             * cabecera en mitad del fichero. No rompe a `replay_load`, pero
+             * desorienta a `check` y es justo la marca que sirve para separar
+             * dos partidas pegadas. En modo "a" toda escritura va al final
+             * igual, asi que repositionar no cambia nada. */
+            {
+                long ya = -1;
+                if (g_input_log && fseek(g_input_log, 0, SEEK_END) == 0)
+                    ya = ftell(g_input_log);
+                if (g_input_log && ya == 0)
+                    fprintf(g_input_log, "# clock: %s\n# grabado por StarOcean "
+                            "(SNESRECOMP_INPUT_LOG); '<clave> <mascara hex>', "
+                            "orden $4218\n", input_log_clock_name());
+            }
+            /* Un fopen fallido aqui es la PEOR falla posible del grabador: el
+             * motor sigue jugando con normalidad y no avisa de nada, asi que
+             * al cerrar la ventana aparece un guion vacio (o ninguno) y se
+             * pierde la partida sin ningun sintoma. La causa tipica es una ruta
+             * relativa, porque aqui el cwd es build-dev/Release y no el del
+             * proyecto. Se dice en voz alta y con codigo 3, no se sigue. */
+            if (!g_input_log) {
+                char resuelto[1024];
+                fprintf(stderr, "[inputlog] FATAL: no puedo abrir '%s' para "
+                                "grabar; lo he resuelto como '%s'. La causa "
+                                "tipica es una ruta RELATIVA: aqui el cwd es "
+                                "la carpeta del ejecutable, no la del "
+                                "proyecto. Usa una ruta ABSOLUTA.\n",
+                        input_log_path, AbsolutizePathArg(input_log_path, resuelto, sizeof resuelto));
+                exit(3);
+            }
+        }
         const char *replay_path = getenv("SNESRECOMP_REPLAY_FILE");
         if (replay_path && *replay_path)
             replay_load(replay_path);
@@ -1580,16 +1712,38 @@ error_reading:;
         /* SDL3: open the device first, then bind the stream. */
         g_audio_device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
         if (!g_audio_device) Die("Failed to open audio device");
+        /* Orden de arranque corregido (2026-10-05).
+         *
+         * SDL_SetAudioStreamGetCallback da permiso al hilo de audio del
+         * dispositivo para entrar en AudioStreamCallback -> FillAudioBuffer en
+         * cuanto se registre: no espera a que el hilo principal siga. Por eso
+         * TODO lo que esa cadena toca se deja listo aqui, antes de enlazar el
+         * stream y mucho antes de registrar el callback:
+         *   - spec.freq, ya negotiada por SDL_OpenAudioDevice, que es la que
+         *     fija el tamano del bloque nativo del motor;
+         *   - g_frames_per_block y la tasa de salida del RTL;
+         *   - el anillo del motor (g_audiobuffer/_cur/_end), que antes se
+         *     asignaba 51 lineas despues del registro del callback;
+         *   - el buffer puente del stream.
+         * Todo esto es estado del host: la traza del invitado no cambia (medido
+         * con SO_BLOCKTRACE antes y despues del parche, md5 identico). */
+        g_frames_per_block = (534 * spec.freq + 32040 / 2) / 32040;
+        RtlSetAudioOutputRate(spec.freq);
+        audio_buffer_size = g_frames_per_block * g_audio_channels * sizeof(int16);
+        g_audiobuffer = (uint8 *)malloc(audio_buffer_size * 2);
+        if (!g_audiobuffer) Die("Failed to allocate audio buffer");
+        g_audiobuffer_cur = g_audiobuffer;
+        g_audiobuffer_end = g_audiobuffer;
+        g_audio_stream_buffer_size = audio_buffer_size;
+        g_audio_stream_buffer = (uint8 *)malloc(g_audio_stream_buffer_size);
+        if (!g_audio_stream_buffer) Die("Failed to allocate audio stream buffer");
         if (!SDL_BindAudioStream(g_audio_device, g_audio_stream))
             Die("Failed to bind audio stream to device");
         /* Register a get-callback so SDL3 pulls audio data when the device
-         * needs more samples. Without this the stream stays silent. */
+         * needs more samples. Without this the stream stays silent.
+         * Se registra EL ULTIMO, con el anillo ya asignado. */
         if (!SDL_SetAudioStreamGetCallback(g_audio_stream, AudioStreamCallback, NULL))
             Die("Failed to set audio stream callback");
-        g_audio_stream_buffer_size = audio_buffer_size;
-        g_audio_stream_buffer = (uint8 *)malloc(g_audio_stream_buffer_size);
-        g_frames_per_block = (534 * spec.freq + 32040 / 2) / 32040;
-        RtlSetAudioOutputRate(spec.freq);
         /* Cushion inicial del dispositivo (2026-09-29).
          *
          * El productor de audio del motor es el RELOJ DE FRAMES DE INVITADO:
@@ -1632,16 +1786,21 @@ error_reading:;
         want.userdata = NULL;
         g_audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FORMAT_CHANGE);
         if (g_audio_device == 0) Die("Failed to open audio device");
-        SDL_PauseAudioDevice(g_audio_device, 0);
         /* One native DSP block is 534 samples at the SPC's true output rate
-         * of 32040 Hz. Round the per-block frame count for the device rate. */
+         * of 32040 Hz. Round the per-block frame count for the device rate.
+         * El dispositivo se reanuda DESPUES de asignar el anillo: ese reanudar
+         * es lo que arranca el hilo de audio. */
         g_frames_per_block = (534 * have.freq + 32040 / 2) / 32040;
         RtlSetAudioOutputRate(have.freq);
 #endif
+#if !SNESRECOMP_SDL3
         audio_buffer_size = g_frames_per_block * g_audio_channels * sizeof(int16);
         g_audiobuffer = (uint8 *)malloc(audio_buffer_size * 2);
+        if (!g_audiobuffer) Die("Failed to allocate audio buffer");
         g_audiobuffer_cur = g_audiobuffer;
         g_audiobuffer_end = g_audiobuffer;
+        SDL_PauseAudioDevice(g_audio_device, 0);
+#endif
     }
 
     if (g_config.output_method == kOutputMethod_OpenGL) {
@@ -1903,7 +2062,10 @@ error_reading:;
                 SDL_Delay(s_replay_up_pause_ms);
         }
         if (g_input_log && inputs != g_last_logged_input) {
-            fprintf(g_input_log, "%d %08x\n", snes_frame_counter, inputs);
+            long long key = s_input_log_clock == 1 ? (long long)g_cpu.cycles
+                         : s_input_log_clock == 2 ? (long long)g_cpu.master_cycles
+                         : (long long)snes_frame_counter;
+            fprintf(g_input_log, "%lld %08x\n", key, inputs);
             fflush(g_input_log);
             g_last_logged_input = inputs;
         }

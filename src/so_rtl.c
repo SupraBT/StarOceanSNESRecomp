@@ -6,14 +6,48 @@
 #include "cpu_state.h"
 #include "funcs.h"
 #include "snes/interp_bridge.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* Handler-entry counters (interp_bridge.c): dev instrumentation for the
  * per-frame IRQ/NMI delivery rate. */
 extern uint64_t g_interp_irq_entries;
 extern uint64_t g_interp_nmi_entries;
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+/* Accesor del contador de frames de INVITADO (fronteras de frame cruzadas).
+ * Vive en snes.c y es la unica magnitud comparable con ppu.frameCount de
+ * Mesen; `counter_global_frames` es de HOST y no lo es (ENCICLOPEDIA §42.3). */
+extern unsigned long long snes_guest_frame_count(void);
+/* SNESRECOMP_IRQ_LOG=1: una linea por entrega de IRQ con la linea del haz y
+ * el frame de invitado. La vara de recuentos (coteja_irq_entrega.py) dice
+ * CUANTAS se entregan; esta sonda dice CUANDO (BEAM 22.106, hallazgo 2). */
+static void so_irq_log(const char *src, int linea) {
+  static int on = -1;
+  if (on < 0) { const char *e = getenv("SNESRECOMP_IRQ_LOG"); on = (e && e[0] && e[0] != '0'); }
+  if (!on) return;
+  fprintf(stderr, "[irqlog] hf=%llu gf=%llu v=%d src=%s\n",
+          counter_global_frames, snes_guest_frame_count(), linea, src);
+}
+/* SNESRECOMP_NMIDIAG=1: diagnostico de entrega de NMI.
+ *
+ * Existen DOS sitios que arman el latch $4210 bit 7 y hasta ahora ninguno
+ * dejaba rastro del instante:
+ *   arm=beam   -> snes_advance_beam() al entrar en vblank (v==225), que es lo
+ *                 que hace el hardware.
+ *   arm=driver -> este archivo, al principio del frame de host (master
+ *                 arbitrario, normalmente 0 de frame).
+ * La traza por instruccion no puede distinguirlos porque solo ve el valor
+ * resultante. Esta linea si: dice quien lo armo, con que haz y con que reloj.
+ * Coste cero si la variable no esta (un int cacheado por proceso). Diagnostico
+ * puro: no altera el orden ni un solo valor del emulador. */
+static int so_nmidiag_on(void) {
+  static int v = -1;
+  if (v < 0) {
+    const char *e = getenv("SNESRECOMP_NMIDIAG");
+    v = (e && e[0] && e[0] != '0') ? 1 : 0;
+  }
+  return v;
+}
 
 /* Star Ocean runs as a whole-program interpreter target: the recompiler
  * produced only a handful of entry stubs (I_NMI / I_IRQ / I_RESET plus the
@@ -38,7 +72,51 @@ uint64_t aotq_prof_calls = 0;
 uint64_t aotq_prof_cycles = 0;
 double aotq_prof_ms = 0.0;
 #endif
+/* ---- Cierre de la tabla HDMA al inicio del frame (SNESRECOMP_HDMA_LATCH) ---
+ *
+ * Hardware latchea la direccion de tabla de cada canal HDMA ($43x2-$43x4) al
+ * PRINCIPIO de cada frame: lo que el invitado escriba durante el frame entra en
+ * vigor en el frame SIGUIENTE (`SNAGGLETOOTH_FINDINGS.md` §6.1, "HDMA
+ * re-initializes every frame"). Nuestro barrido dibuja DESPUES de ejecutar el
+ * frame y armaba `SimpleHdma_Init` con el valor del registro en ese instante,
+ * que ya es el del frame siguiente.
+ *
+ * Con una escena estatica la diferencia es invisible. Con un efecto que
+ * reprograma la tabla cada frame no: la transicion al combate mueve $2112
+ * (BG4SC, base del tilemap por linea, §11b de la ENCICLOPEDIA), asi que armar el
+ * barrido con la tabla del frame siguiente lo desplaza entero y la imagen sale
+ * "empujada hacia el centro con bandas negras fuera".
+ *
+ * Activado con `SNESRECOMP_HDMA_LATCH=1`. **Desactivado por defecto**: el
+ * requisito de hardware es cierto, pero medido sobre la transicion al combate no
+ * cambia nada visible (ver DESCARTADAS.md, 2026-11-16), y sin una escena que lo
+ * necesite no se activa un cambio de dibujado que nadie ha validado contra
+ * hardware. Solo afecta al dibujado: no toca estado del invitado.
+ */
+typedef struct { uint16_t aAdr; uint8_t aBank; } SoHdmaLatch;
+static SoHdmaLatch s_hdma_latch[8];
+static int s_hdma_latch_want = -1;
+
+static void SoHdmaLatchOn(void) {
+  if (s_hdma_latch_want < 0) {
+    const char *e = getenv("SNESRECOMP_HDMA_LATCH");
+    s_hdma_latch_want = (e && e[0] && e[0] != '0') ? 1 : 0;
+  }
+}
+
+/* Se llama al principio de cada frame de invitado, antes de ejecutarlo, asi
+ * que lo que queda guardado es la tabla que regia DURANTE ese frame. */
+static void SoHdmaLatchFrameStart(void) {
+  SoHdmaLatchOn();
+  if (!s_hdma_latch_want || !g_dma) return;
+  for (int i = 0; i < 8; i++) {
+    s_hdma_latch[i].aAdr  = g_dma->channel[i].aAdr;
+    s_hdma_latch[i].aBank = g_dma->channel[i].aBank;
+  }
+}
+
 void SoDrawPpuFrame(void) {
+  SoHdmaLatchOn();
 #ifdef SNESRECOMP_INTERP_PROFILE
   { extern uint64_t ppu_prof_calls; extern double ppu_prof_ms;
     clock_t _t0 = clock();
@@ -51,16 +129,210 @@ void SoDrawPpuFrame(void) {
 
   dma_startDma(dma, g_snesrecomp_last_hdmaen, true);
 
-  for (int i = 0; i < 8; i++)
-    SimpleHdma_Init(&hdma_chans[i], &dma->channel[i]);
+  /* Arma cada canal con la tabla que el canal tenia al INICIO de este frame
+   * (ver SoHdmaLatchFrameStart). Los registros se reponen acto seguido: el
+   * barrido solo presta la direccion, no los consume. */
+  for (int i = 0; i < 8; i++) {
+    DmaChannel *dc = &dma->channel[i];
+    const uint16_t keep_a = dc->aAdr;
+    const uint8_t  keep_b = dc->aBank;
+    if (s_hdma_latch_want > 0) {
+      dc->aAdr  = s_hdma_latch[i].aAdr;
+      dc->aBank = s_hdma_latch[i].aBank;
+    }
+    SimpleHdma_Init(&hdma_chans[i], dc);
+    if (s_hdma_latch_want > 0) {
+      dc->aAdr  = keep_a;
+      dc->aBank = keep_b;
+    }
+  }
 
-  int trigger = g_snes->vIrqEnabled ? g_snes->vTimer + 1 : -1;
+  /* SNESRECOMP_PPU_DUMP=<fichero> + SNESRECOMP_PPU_DUMP_FROM/_TO: vuelca el
+   * estado de PPU y el estado de los canales HDMA al FINAL de cada frame de
+   * host de la ventana, para compararlo con el volcado equivalente de Mesen
+   * (mesen_hdma_pause.lua). Diagnostico puro: solo escribe, no altera nada.
+   *
+   * Por que hace falta (BEAM 22.53.7): el glitch de la transicion al combate
+   * son bandas de basura que las dibujan BG1+BG2, y la hipotesis viva era que
+   * el barrido aplica la tabla HDMA equivocada. Para cerrarla hay que ver, en
+   * el MISMO instante, (a) que tabla y que puntero consume cada canal y (b)
+   * que hay en CGRAM/VRAM/OAM. Este volcado da las dos cosas del motor. */
+  {
+    static int pd_on = -1; static FILE *pd_f = NULL;
+    static long pd_from = 0, pd_to = 0;
+    if (pd_on < 0) {
+      const char *e = getenv("SNESRECOMP_PPU_DUMP");
+      pd_on = (e && e[0] && e[0] != '0') ? 1 : 0;
+      if (pd_on) {
+        const char *fr = getenv("SNESRECOMP_PPU_DUMP_FROM");
+        const char *ft = getenv("SNESRECOMP_PPU_DUMP_TO");
+        pd_from = fr ? atol(fr) : 0;
+        pd_to = ft ? atol(ft) : 0x7fffffff;
+        pd_f = fopen(e, "wb");
+        if (!pd_f) { fprintf(stderr, "[ppudump] no se pudo abrir %s\n", e); pd_on = 0; }
+      }
+    }
+    if (pd_on && pd_f && g_ppu &&
+        (long)counter_global_frames >= pd_from &&
+        (long)counter_global_frames <= pd_to) {
+      /* Cabecera legible: frame, master, y los 8 canales HDMA. */
+      fprintf(pd_f, "# f=%d master=%llu hdmaen=%02X\n",
+              counter_global_frames, (unsigned long long)g_cpu.master_cycles,
+              (unsigned)g_snesrecomp_last_hdmaen);
+      for (int i = 0; i < 8; i++) {
+        DmaChannel *dc = &dma->channel[i];
+        fprintf(pd_f, "# ch%d aAdr=%04X aBank=%02X bAdr=%02X mode=%u indirect=%u "
+                       "indBank=%02X active=%u\n",
+                i, dc->aAdr, dc->aBank, dc->bAdr, dc->mode,
+                dc->indirect ? 1u : 0u, dc->indBank, dc->hdmaActive ? 1u : 0u);
+      }
+      /* CGRAM: 512 bytes (256 colores x 2 bytes, little endian). */
+      fwrite("CGRAM", 5, 1, pd_f);
+      for (int i = 0; i < 0x100; i++) {
+        uint16_t c = g_ppu->cgram[i];
+        unsigned char b[2] = { (unsigned char)(c & 0xff), (unsigned char)(c >> 8) };
+        fwrite(b, 1, 2, pd_f);
+      }
+      /* OAM: 512 bytes (256 entradas x 2 bytes). */
+      fwrite("OAM", 3, 1, pd_f);
+      for (int i = 0; i < 0x100; i++) {
+        uint16_t o = g_ppu->oam[i];
+        unsigned char b[2] = { (unsigned char)(o & 0xff), (unsigned char)(o >> 8) };
+        fwrite(b, 1, 2, pd_f);
+      }
+      /* VRAM: 64 KiB. */
+      fwrite("VRAM", 4, 1, pd_f);
+      for (int i = 0; i < 0x8000; i++) {
+        uint16_t v = g_ppu->vram[i];
+        unsigned char b[2] = { (unsigned char)(v & 0xff), (unsigned char)(v >> 8) };
+        fwrite(b, 1, 2, pd_f);
+      }
+      fflush(pd_f);
+    }
+  }
+
+  /* Entrega en la MISMA linea del comparador, no una despues.
+   * Medido el 2026-12-14 (BEAM 22.111): el hardware entrega la primera IRQ en
+   * la scanline `vTimer` (el juego pide 0) y el motor lo hacia en `vTimer + 1`.
+   * El bucle llama a ppu_runLine(i) y luego compara, asi que con `i ==
+   * vTimer` la IRQ se atiende con la linea ya dibujada, que es donde la pone
+   * el hardware. */
+  int trigger = g_snes->vIrqEnabled ? g_snes->vTimer : -1;
+
+  /* Force-blank al dibujar (SNESRECOMP_BLANK_KEEP, activo por defecto).
+   *
+   * Este frame se dibuja ENTERO aqui, con el registro $2100 que el invitado
+   * tenga en este instante. Star Ocean pone force-blank durante la subida de
+   * VRAM de vblank y lo quita antes de la parte visible, asi que en hardware
+   * eso no apaga la imagen; aqui, si el frame acaba dentro de esa ventana, las
+   * 224 lineas salen negras (PpuDrawWholeLine hace memset a cero) y la pantalla
+   * parpadea negro/imagen frame a frame. Medido en la corrida de Lucha: desde
+   * gf 3998 `inidisp` alterna 80/0F en cada frontera de frame (BEAM §22.22).
+   *
+   * Regla: si el blank dura UN solo frame se dibuja con el ultimo brillo
+   * visible (lo que el ojo ve en hardware, porque el blank solo cubrio el
+   * vblank); a partir del segundo frame consecutivo se respeta el negro, que es
+   * lo que el juego quiere en transiciones y cargas. El valor se restaura
+   * despues del barrido salvo que un handler de IRQ lo haya reescrito, para no
+   * pisar al invitado (el vIRQ de vblank de la batalla reescribe $2100). */
+  uint8_t blink_saved_inidisp = 0;
+  uint8_t blink_drawn_with = 0;
+  int blink_restore = 0;
+  {
+    static int blink_keep = -1;
+    static int blink_run = 0;
+    static int blink_max = -1;
+    static uint8_t blink_last_visible = 0x0F;
+    if (blink_keep < 0) {
+      const char *e = getenv("SNESRECOMP_BLANK_KEEP");
+      blink_keep = (e && e[0] == '0') ? 0 : 1;
+    }
+    /* Cuantos frames seguidos de blank se consideran todavia artefacto de
+     * muestreo y no un negro querido. Medido sobre 5.000 frames de la corrida
+     * de Lucha (SNESRECOMP_FRAME_STATE, §22.22): 447 rachas, de las cuales 395
+     * duran 1 frame y 41 duran 3, mientras que los negros de verdad (cargas y
+     * transiciones) duran 39, 46, 49, 87, 123 y 158. Un umbral de 4 separa
+     * limpiamente los dos mundos; por encima, el juego quiere negro. */
+    if (blink_max < 0) {
+      const char *m = getenv("SNESRECOMP_BLANK_KEEP_MAX");
+      blink_max = (m && m[0]) ? atoi(m) : 4;
+      if (blink_max < 1) blink_max = 1;
+    }
+    if (g_ppu) {
+      uint8_t cur = (uint8_t)g_ppu->inidisp;
+      if (cur & 0x80) {
+        blink_run++;
+        if (blink_keep && blink_run < blink_max) {
+          blink_saved_inidisp = cur;
+          blink_drawn_with = (uint8_t)(blink_last_visible & 0x0F);
+          g_ppu->inidisp = blink_drawn_with;
+          blink_restore = 1;
+        }
+      } else {
+        blink_run = 0;
+        blink_last_visible = cur;
+      }
+    }
+  }
+
+  /* Volcado por linea del scroll que aplica el barrido (SNESRECOMP_HDMALOG).
+   * Diagnostico puro para el glitch de la transicion al combate: escribe, para
+   * cada fotograma de la ventana SNESRECOMP_HDMALOG_FROM.._TO, la cabecera con
+   * hdmaen y los 8 canales y, antes de dibujar cada linea, los hScroll/vScroll
+   * de las 4 capas tal como los va a usar ppu_runLine. Asi se compara linea a
+   * linea con las escrituras a $2111/$2112 que registra ares. Coste cero si
+   * SNESRECOMP_HDMALOG no esta. */
+  static int hl_on = -1, hl_this = 0;
+  static FILE *hl_f = NULL;
+  static long hl_from = 0, hl_to = 0x7fffffff;
+  if (hl_on < 0) {
+    const char *e = getenv("SNESRECOMP_HDMALOG");
+    hl_on = (e && e[0] && e[0] != '0') ? 1 : 0;
+    if (hl_on) {
+      const char *fr = getenv("SNESRECOMP_HDMALOG_FROM");
+      const char *ft = getenv("SNESRECOMP_HDMALOG_TO");
+      hl_from = fr ? atol(fr) : 0;
+      hl_to = ft ? atol(ft) : 0x7fffffff;
+      hl_f = fopen(e, "wb");
+      if (!hl_f) { fprintf(stderr, "[hdmalog] no se pudo abrir %s\n", e); hl_on = 0; }
+    }
+  }
+  hl_this = (hl_on && hl_f && (long)counter_global_frames >= hl_from &&
+             (long)counter_global_frames <= hl_to);
+  if (hl_this) {
+    fprintf(hl_f, "# f=%d hdmaen=%02X\n", counter_global_frames,
+            (unsigned)g_snesrecomp_last_hdmaen);
+    for (int i = 0; i < 8; i++) {
+      DmaChannel *dc = &dma->channel[i];
+      fprintf(hl_f, "# ch%d aAdr=%04X aBank=%02X bAdr=%02X mode=%u "
+                     "indirect=%u indBank=%02X active=%u\n",
+              i, dc->aAdr, dc->aBank, dc->bAdr, dc->mode,
+              dc->indirect ? 1u : 0u, dc->indBank, dc->hdmaActive ? 1u : 0u);
+    }
+    fprintf(hl_f, "# columnas: line bg1h bg1v bg2h bg2v bg3h bg3v bg4h bg4v\n");
+  }
 
   for (int i = 0; i <= 224; i++) {
+    if (hl_this && i < 224) {
+      fprintf(hl_f, "%d %04X %04X %04X %04X %04X %04X %04X %04X\n", i,
+              (unsigned)g_ppu->hScroll[0], (unsigned)g_ppu->vScroll[0],
+              (unsigned)g_ppu->hScroll[1], (unsigned)g_ppu->vScroll[1],
+              (unsigned)g_ppu->hScroll[2], (unsigned)g_ppu->vScroll[2],
+              (unsigned)g_ppu->hScroll[3], (unsigned)g_ppu->vScroll[3]);
+      /* Fila de registros por linea que piden las fases del flash: mosaic
+       * ($2106), pantalla principal/secundaria ($212C/$212D) y color math
+       * ($2130-$2132), tal como los ve el renderer al dibujar la linea i. */
+      fprintf(hl_f, "R %d mo=%02X tm=%02X ts=%02X cg=%02X cgw=%02X fix=%04X inid=%02X\n", i,
+              (unsigned)g_ppu->mosaic, (unsigned)g_ppu->screenEnabled[0],
+              (unsigned)g_ppu->screenEnabled[1], (unsigned)g_ppu->cgadsub,
+              (unsigned)g_ppu->cgwsel, (unsigned)g_ppu->fixedColor,
+              (unsigned)g_ppu->inidisp);
+    }
     ppu_runLine(g_ppu, i);
     for (int ch = 0; ch < 8; ch++)
       SimpleHdma_DoLine(&hdma_chans[ch]);
     if (i == trigger) {
+      so_irq_log("raster", i);
       g_snes->inIrq = true;
 
       const uint16_t saved_S = g_cpu.S;
@@ -68,7 +340,7 @@ void SoDrawPpuFrame(void) {
       interp_bridge_run_interrupt(&g_cpu, 0x00FEBD);
       g_cpu.S = saved_S;
       g_snes->inIrq = false;
-      trigger = g_snes->vIrqEnabled ? g_snes->vTimer + 1 : -1;
+      trigger = g_snes->vIrqEnabled ? g_snes->vTimer : -1;
     }
   }
 
@@ -85,6 +357,7 @@ void SoDrawPpuFrame(void) {
    * wait it performs. Gate: only when the game has actually enabled a
    * vblank-range vIRQ, so field/raster cases are untouched. */
   if (g_snes->vIrqEnabled && g_snes->vTimer >= 225u && g_snes->vTimer <= 261u) {
+    so_irq_log("vblank", (int)g_snes->vTimer);
     g_snes->inIrq = true;
 
     const uint16_t saved_S = g_cpu.S;
@@ -93,6 +366,50 @@ void SoDrawPpuFrame(void) {
     g_cpu.S = saved_S;
     g_snes->inIrq = false;
   }
+
+  /* Volcado seriado del cuadro PRESENTADO (BGRX 256x224x4), acotado por
+   * SNESRECOMP_RAWDUMP_FROM/_TO/_DIR. Existe porque el servidor de depuracion
+   * (unica via con dump de video) no se compila en el build de Release: sin
+   * esto no hay forma de VER el cuadro que produce el motor. Copia el buffer
+   * ya compuesto, sin re-renderizar, que es lo que el usuario mira. Coste cero
+   * si las variables no estan. */
+  { static int rw_from = -2, rw_to = -1;
+    static char rw_dir[400];
+    if (rw_from == -2) {
+      const char *f_ = getenv("SNESRECOMP_RAWDUMP_FROM");
+      const char *t_ = getenv("SNESRECOMP_RAWDUMP_TO");
+      const char *d_ = getenv("SNESRECOMP_RAWDUMP_DIR");
+      if (f_ && t_ && d_ && f_[0] && t_[0] && d_[0]) {
+        rw_from = atoi(f_);
+        rw_to = atoi(t_);
+        strncpy(rw_dir, d_, sizeof(rw_dir) - 1);
+        rw_dir[sizeof(rw_dir) - 1] = 0;
+      } else {
+        rw_from = -1;
+      }
+    }
+    if (rw_from >= 0 && counter_global_frames >= rw_from &&
+        counter_global_frames <= rw_to && g_ppu && g_ppu->renderBuffer) {
+      static uint8_t raw_scr[256 * 4 * 240];
+      int rw = 256 + 2 * (int)g_ppu->extraLeftRight;
+      if (rw <= 256 && g_ppu->renderPitch >= (uint32_t)rw * 4) {
+        for (int y = 0; y < 224; y++)
+          memcpy(raw_scr + (size_t)y * 256 * 4,
+                 g_ppu->renderBuffer + (size_t)y * g_ppu->renderPitch,
+                 (size_t)rw * 4);
+        char rpath[512];
+        snprintf(rpath, sizeof(rpath), "%s/frame_%06d.bgra", rw_dir,
+                 counter_global_frames);
+        FILE *rfh = fopen(rpath, "wb");
+        if (rfh) { fwrite(raw_scr, 1, 256 * 224 * 4, rfh); fclose(rfh); }
+      }
+    }
+  }
+
+  /* Devuelve el bit de blank a la verdad del invitado, y solo si nadie lo
+   * reescribio durante el barrido (si lo hizo, ese valor es el bueno). */
+  if (blink_restore && g_ppu && (uint8_t)g_ppu->inidisp == blink_drawn_with)
+    g_ppu->inidisp = blink_saved_inidisp;
 #ifdef SNESRECOMP_INTERP_PROFILE
   { extern uint64_t ppu_prof_calls; extern double ppu_prof_ms;
     ppu_prof_ms += 1000.0 * ((double)(clock() - _t1)) / CLOCKS_PER_SEC; }
@@ -117,16 +434,97 @@ void RunOneFrameOfGame(void) {
             (unsigned)interp_bridge_lle_resume_pc());
 #endif
 
-  /* Deliver NMI if the game has enabled it. */
-  g_snes->inNmi = true;
+  /* Tabla HDMA vigente durante este frame (hardware la latchea al empezar). */
+  SoHdmaLatchFrameStart();
 
-  if (g_snes->nmiEnabled) {
-    const uint16_t saved_S = g_cpu.S;
-    cpu_push_interrupt_frame(&g_cpu);
-    interp_bridge_run_interrupt(&g_cpu, 0x00FEB9);
-    g_cpu.S = saved_S;
+  /* Deliver NMI if the game has enabled it.
+   *
+   * El latch de $4210 bit 7 NO se arma de forma incondicional: se rearma solo
+   * cuando el invitado YA CONSUMIO el anterior.  MEDIDO sobre la traza del
+   * motor (40 frames de arranque, 1.413.874 filas): el invitado sondea $4210
+   * 24 veces en cada uno de los frames 0-2, en dos bucles ENCADENADOS del
+   * mismo handler:
+   *
+   *   $00F6F5  SEP
+   *   $00F6F7  LDA $4210 / AND #$80 / BNE $00F6F7   (espera a que bit 7 = 0)
+   *   $00F6FE  LDA $4210 / AND #$80 / BEQ $00F6FE   (espera a que bit 7 = 1)
+   *   $00F705  LDA $4210 / RTS
+   *
+   * El primer bucle ve 82 y luego 02: eso lo produce el AUTOLIMPADO en la
+   * lectura (snes.c, `snes->inNmi = false`), que es load-bearing.  El segundo
+   * bucle se queda en 02 durante 22 vueltas y NO ve 01 en ningun momento: lo
+   * que lo saca es el FIN DE FOTOGRAMA de host, no el reloj del invitado.  Por
+   * eso el rearme tiene que seguir siendo POR FOTOGRAMA DE HOST, y por eso los
+   * tres intentos de hacerlo de otro modo cuelgan, cada uno justo en el punto
+   * que su error predice:
+   *   - sin autolimpado        -> cuelga en el BNE de $00F6F7 (nunca ve 0).
+   *   - rearme "si habilitado" -> cuelga en el BEQ de $00F6FE (nunca ve 1):
+   *     en los frames 1-4 el invitado tiene nmiEnabled = 0.
+   *   - rearme por reloj MAESTRO -> cuelga en el BEQ de $00F6FE, medido:
+   *     2.810 filas. El reloj del invitado avanza 1.558 ciclos por fotograma
+   *     en el arranque (m=2892..4450 en el frame 0), o sea ~0,4% de los
+   *     357.368 de un fotograma: la scanline de NMI (241*1364 = 328.724) esta
+   *     a 105 fotogramas de distancia y no llega nunca.
+   *
+   * La condicion correcta es "el invitado ya leyo el flag", que es lo unico
+   * que la traza sostiene: en el frame 0 el primer $4210 devuelve 82 y todos
+   * los siguientes 02, y en el frame 1 pasa igual (m=4518 -> 82).  Rearmar
+   * sobre un latch ya puesto seria asignar un 1 encima de un 1 que el invitado
+   * todavia no ha leido, y ese es justo el valor espurio que el autolimpado
+   * existe para evitar.
+   *
+   * CUARTO INTENTO, MEDIDO Y REVERTIDO EL 2026-10-05: rearme en el FLANCO DE
+   * VBLANK del modelo (en snes_advance_beam(), al subir inVblank), que es donde
+   * lo pone el hardware. SE ATASCA, con la misma firma que el segundo intento:
+   *   - el motor no cuelga (sale con RC=0) pero se queda en 2.810 filas,
+   *   - 893 vueltas en el bucle $00F6FE / $00F701 / $00F703 (el BEQ),
+   *   - $4210 devuelve $22 las 894 veces: bit 7 = 0 para siempre.
+   * CAUSA, MEDIDA: en esos 40 frames el haz del motor avanza 63.656 master
+   * (2.809 pasos x 22,7 master), o sea 46,7 lineas de barrido. Para entrar en
+   * vblank hacen falta 225 lineas (225 x 1364 = 306.900 master). El flanco NO
+   * LLEGA, asi que el latch nunca se rearma y el invitado espera un NMI que el
+   * modelo no produce nunca.
+   *
+   * O sea que el problema de fondo NO es donde se rearma, sino que el reloj del
+   * invitado no avanza a velocidad de hardware mientras esta en el bucle de
+   * sondeo (0,4% de un fotograma). Es la MISMA causa que el tercer intento, y
+   * la circularidad sigue cerrada: para que el latch se arme por vblank hace
+   * falta que el haz llegue a v=225, y para que llegue hace falta que el motor
+   * ejecute mas trabajo del que ejecuta. Arreglarlo pasa por el modelo de $4212
+   * (su tick esta DESHABILITADO durante el juego, medido), no por aqui. */
+  /* ARMADO DEL LATCH: se elimino el `if (!inNmi) inNmi = true` que habia
+   * aqui. El latch $4210 bit 7 lo arma SOLO el haz al entrar en vblank
+   * (snes_advance_beam, v==225), que es lo que hace el hardware.
+   *
+   * MEDIDO con SNESRECOMP_NMIDIAG (Fase 0), frames 0-13: el armado por frame
+   * de host ponia el latch en master=0 con el haz en v=0, y el primer sondeo
+   * del invitado en $00:F6F7 leia 0x82 en vez de 0x02 y tomaba el BNE una vez
+   * de mas (3 instrucciones de ventaja sobre Mesen, filas 128-133 de la
+   * traza). A partir del frame 1 el latch ya venia armado por el haz
+   * (arm=beam), asi que el armado del driver era redundante ademas de
+   * adelantado.
+   *
+   * Consecuencia querida: si un frame de host no cruza el borde de vblank,
+   * NO se entrega NMI, porque el haz no lo genero. Es lo que hace el
+   * hardware y lo que hoy falta en los frames que solo ejecutan ~90
+   * instrucciones (ver ENCICLOPEDIA §17 y el plan de depuracion, Fase 3). */
+  const int _nmi_armed_before = g_snes->inNmi ? 1 : 0;
+  if (so_nmidiag_on()) {
+    fprintf(stderr,
+            "[nmidiag] hostf=%d gf=%llu latch=%s master=%llu v=%u h=%u "
+            "nmiEn=%d\n",
+            counter_global_frames, snes_guest_frame_count(),
+            _nmi_armed_before ? "beam" : "none",
+            (unsigned long long)g_cpu.master_cycles,
+            (unsigned)g_snes->vPos, (unsigned)g_snes->hPos,
+            g_snes->nmiEnabled ? 1 : 0);
   }
 
+  /* El NMI se entrega dentro del bucle de guardia, después de cada
+   * rodaja de ejecución del invitado (ver código cerca de la línea 760).
+   * Usamos nmi_pending (armado por el haz en v=225, no autolimpable por
+   * lecturas de $4210) para no perder el NMI si el invitado lee $4210
+   * entre rodajas. */
   uint32_t resume = interp_bridge_lle_resume_pc();
   if (!resume)
     resume = 0x00FEC1;
@@ -146,8 +544,17 @@ void RunOneFrameOfGame(void) {
    * master por frame de host en todos los frames menos los 3 de arranque, y el
    * guion de $2100 coincide hueco a hueco con la traza de hardware.
    *
-   * Env SNESRECOMP_FRAME_DEADLINE=<n> (frames de master; ausente = 1.0, 0 =
-   * comportamiento historico ilimitado). */
+   * Env SNESRECOMP_FRAME_DEADLINE=<n> (frames de master; ausente = 0,
+   * comportamiento historico ilimitado, 1 = un frame de invitado por frame de
+   * host).
+   *
+   * DEFAULT 0 DESDE 2026-10-02 (antes 1 desde 2026-10-01). Motivo: con la
+   * deadline activa el motor hace su tic por frame en el frame de invitado 786,
+   * y en el hardware las voces ya estan key-on desde el 428. Son 358 frames de
+   * retraso: ~6 s de silencio antes de que suene nada. Sin deadline el tic cae
+   * en el 377. Sigue siendo 51 frames TARDE respecto al hardware (§22.21), pero
+   * el arreglo real es el defecto de temporizacion del APU, no esta palanca.
+   * Para recuperar el comportamiento anterior: SNESRECOMP_FRAME_DEADLINE=1 */
   static double s_frame_deadline = -2.0;
   if (s_frame_deadline < -1.0) {
     const char *e = getenv("SNESRECOMP_FRAME_DEADLINE");
@@ -195,22 +602,33 @@ void RunOneFrameOfGame(void) {
      *     (host 101 -> invitado 163). Eso es lo que se oye como "musica
      *     super acelerada, como con el turbo puesto".
      *
-     *  5. DEFAULT 1 desde 2026-10-01. Con la deadline activa el SPC700 corre a
+     *  5. DEFAULT 1 desde 2026-10-01, VOLVIDO A 0 el 2026-10-02 (ver la nota
+     *     del bloque de arriba). Con la deadline activa el SPC700 corre a
      *     su velocidad real, el invitado no adelanta al host, y el audio deja
      *     de ir acelerado. Medido con el HUD sobre 900 frames, sin ninguna
      *     variable de entorno:
      *       - arranque:    f4 pasa de 1587 ms (2 FPS) a 33 ms
      *       - tercer logo: de 31 ms / 48 FPS a 20 ms / 60 FPS
      *       - fondo estrellado (f705-f708): de 110 + 93 ms a nada, 60 FPS
-     *  LO QUE QUEDA MAL, y es lo unico que la deadline estropea: la musica
-     *     EMPIEZA mas tarde. El primer key-on real de hardware esta en el frame
-     *     428 (los `keyon` con valor 00 de la traza son key-off, no voces).
-     *     El motor lo arranca en el frame de invitado 377 sin deadline y en el
-     *     786 con deadline. O sea que la deadline cambia "música al doble de
-     *     tempo" por "música 6 s mas tarde": un fallo mucho menor, y ademas
-     *     localizado (ver §22.21.4).
-     *
-     *  6. La puerta A/B sigue en rojo por una discrepancia de 10 ciclos master
+ *
+ *  LO QUE QUEDA MAL, y es lo unico que la deadline estropea: la musica
+ *     EMPIEZA mas tarde. MEDIDO con el contador de vblank del haz (NO con
+ *     `master_cycles/357368`, que sin deadline se adelanta a las scanlines y
+ *     mentia por 5x -- ver §39.5): el motor produce su PRIMER sample en el
+ *     frame de invitado 395 sin deadline, y no ha producido ninguno al llegar
+ *     al frame 420 con deadline.
+ *
+ *     CORREGIDO 2026-10-03 (§39.6). El punto 5 de mas arriba sostenia el
+ *     default 0 con "la musica empieza 358 frames mas tarde con la deadline".
+ *     Era al reves y ademas salia de un reloj equivocado. El guion de audio
+ *     del arranque real es: jingle corto en los frames ~300-~470, silencio
+ *     ~470-~700, musica continua desde ~700. El 395 cae DENTRO de la ventana
+ *     del jingle, asi que `deadline=0` reproduce el arranque en su sitio y la
+ *     puerta de audio lo confirma (26/28 s con musica, 93%), mientras que
+ *     `deadline=1` da 13 s de silencio absoluto. El default 0 no es una
+ *     renuncia: es el que acierta, y la deadline 1 es lo que queda roto.
+ *
+ *  6. La puerta A/B sigue en rojo por una discrepancia de 10 ciclos master
      *     por frame entre AOT e interprete en el handler de V-IRQ
      *     ($C8:F425 LDA $4212 / $C8:F428 BMI $F425). Es PREEXISTENTE: con
      *     deadline=0 ya fallaba en el frame comun #4 (master A=23943668
@@ -219,9 +637,11 @@ void RunOneFrameOfGame(void) {
      *     la deadline arregla tres bajones de frames y la musica acelerado, y
      *     el rojo de la puerta no lo cause la deadline. Queda como §22.23.
      *
-     *  Para volver al comportamiento antiguo: SNESRECOMP_FRAME_DEADLINE=0
+     *  OJO al leer 1-6: son argumentos de cuando el default era 1 y ganaba.*     Hoy el default es 0 porque 358 frames de silencio al arrancar pesan mas
+     *     que tres bajones de frame. Los dos casos se miden con
+     *     `SNESRECOMP_DSPSTAT=1` (columnas `gf` y `energia`), no de oidas.
      */
-    s_frame_deadline = (e && e[0]) ? atof(e) : 1.0;
+    s_frame_deadline = (e && e[0]) ? atof(e) : 0.0;
     if (s_frame_deadline < 0.0) s_frame_deadline = 0.0;
   }
   /* Absoluta para todo el frame de host: la deadline es una propiedad del
@@ -230,6 +650,63 @@ void RunOneFrameOfGame(void) {
    * de invitado en un solo frame de host. */
   const uint64_t frame_deadline_master =
       g_cpu.master_cycles + (uint64_t)(s_frame_deadline * 357368.0);
+
+  /* TOPE DE RAFAGA (SNESRECOMP_FRAME_BURST_MAX, frames de invitado por frame
+   * de host; por defecto 8, 0 = sin tope).
+   *
+   * Con la deadline en 0 (default) el invitado corre "hasta quiescencia" sin
+   * mas tope, y un bucle que el detector no reconoce como espera se lleva por
+   * delante decenas de frames de invitado en UN frame de host. Medido con
+   * SNESRECOMP_HOTSTAT=1 y el replay lucha_master (PAUSA=0):
+   *
+   *   f=18995 ops=1046901 msBucle=1930.6 msOp=897.3 msBus=285.5 msApu=747.8
+   *   f=11441 ops= 162924 msBucle= 274.3
+   *   (frames normales: ops~8000 msBucle~44)
+   *
+   * Ese es el "frame monstruo" que el usuario ve como congelacion de ~2 s en
+   * la entrada al combate: el invitado consume ~130 de SUS frames de golpe
+   * mientras el host no dibuja nada. El mismo defecto aparece en el arranque
+   * (f=4, 1997 ms, 1.288.522 ops).
+   *
+   * No se usa la deadline de 1 porque cambia la linea de tiempo del invitado
+   * frente al host en TODOS los frames (y con ella el arranque del audio,
+   * §22.13/§22.21). Este tope solo muerde en los frames que hoy se exceden:
+   * se para al invitado en seco al llegar al tope, se dibuja y se reanuda en
+   * el frame siguiente. Un frame normal consume 1, asi que no cambia nada.
+   *
+   * EL VALOR NO ES ARBITRARIO: 8 es el minimo medido que deja intacto el
+   * arranque de la musica. Con 2 y con 4 el DSP se queda MUDO hasta el frame
+   * de invitado ~3000 (40 s) mientras que con 0 (sin tope) y con 8 arranca en
+   * el ~600, con la misma energia y sin descartes (SNESRECOMP_DSPSTAT=1,
+   * columna `energia`, replay lucha_master):
+   *
+   *   cap=0:  gf600 energia=826k   gf1000=3291k
+   *   cap=2:  gf600 energia=0      gf1000=0
+   *   cap=4:  gf600 energia=0      gf1000=0
+   *   cap=8:  gf600 energia=2498k  gf1000=3746k
+   *
+   * Es decir: fragmentar el avance del invitado por debajo de ~8 frames por
+   * frame de host rompe la puesta en marcha del motor de sonido. Con 8 el peor
+   * frame de 19.120 pasa de 1930 ms a ~300 ms y el audio queda igual que sin
+   * tope (ratio producido/consumido 1,0126 contra 1,0135; 0 descartes frente a
+   * 11.233, de ellos 2.146 audibles).
+   */
+  static double s_burst_max = -2.0;
+  if (s_burst_max < -1.0) {
+    const char *e = getenv("SNESRECOMP_FRAME_BURST_MAX");
+    /* DEFAULT 8 (2026-12-12, decision). El tope de 8 corta el bucle de espera
+     * de vblank y deja irq!= en 25 (con 0: 19), pero sin tope el invitado se
+     * lleva ~130 de sus frames en un frame de host y el arranque se congela
+     * 14,6 s (f=4, 1.288.522 ops). Ese tiron rompe la regla 3 del plan
+     * (ninguna otra cifra puede empeorar), asi que el 8 vuelve a ser default
+     * y el 0 queda como opt-in: SNESRECOMP_FRAME_BURST_MAX=0.
+     * Medido en BEAM 22.81-22.85; el resto de valores (12..32) empeoran irq!=
+     * a 43-89 y cuestan 2,6-6,9 s de fotograma. */
+    s_burst_max = (e && e[0]) ? atof(e) : 8.0;
+    if (s_burst_max < 0.0) s_burst_max = 0.0;
+  }
+  const uint64_t burst_deadline_master = s_burst_max > 0.0
+      ? g_cpu.master_cycles + (uint64_t)(s_burst_max * 357368.0) : 0;
 
   /* Sonda de presupuesto de frame (SNESRECOMP_FRAME_BUDGET=1, dev): una linea
    * por frame de host con cuantos frames de invitado (dgf) y cuanto reloj
@@ -245,7 +722,10 @@ void RunOneFrameOfGame(void) {
                   fb = (e && e[0] && e[0] != '0') ? 1 : 0; }
     const unsigned long long gf_now = snes_guest_frame_count();
     const unsigned long long m_now  = g_cpu.master_cycles;
-    if (fb && initialized && s_frame_deadline > 0.0) {
+    /* Se imprime con cualquiera de los dos frenos (deadline o tope de rafaga):
+     * con el default (deadline 0, burst 8) el presupuesto util es el del tope,
+     * y antes la sonda no decia nada porque exigia la deadline. */
+    if (fb && initialized && (s_frame_deadline > 0.0 || s_burst_max > 0.0)) {
       fprintf(stderr, "[fbudget] f=%d dgf=%llu dmaster=%llu res0=%06X res1=%06X\n",
               counter_global_frames - 1, gf_now - prev_gf, m_now - prev_m,
               (unsigned)prev_res, (unsigned)interp_bridge_lle_resume_pc());
@@ -265,12 +745,45 @@ void RunOneFrameOfGame(void) {
    * completes and the task runs; the end-of-frame vblank IRQ then delivers
    * the brightness restore. Field/intro never reach this spin (no vIRQ
    * cycle), so the validated A/B path is untouched. */
-  for (int guard = 0; guard < 8; guard++) {
+  /* Tope de vueltas por frame de host. Tras retirar el barrido por frame de
+   * invitado (2026-12-14) el bucle sale con `break` al final de la primera
+   * vuelta: el 8 solo actua de red de seguridad para el `continue` del caso
+   * `$D9`, que pide una segunda pasada. */
+  const int guard_max = 8;
+  for (int guard = 0; guard < guard_max; guard++) {
+    uint64_t slice_deadline = 0;
     if (s_frame_deadline > 0.0)
-      interp_bridge_set_master_deadline(frame_deadline_master);
+      slice_deadline = frame_deadline_master;
+    else if (burst_deadline_master)
+      slice_deadline = burst_deadline_master;
+    if (slice_deadline)
+      interp_bridge_set_master_deadline(slice_deadline);
     interp_bridge_run_until_quiescent(&g_cpu, resume);
-    if (s_frame_deadline > 0.0)
+    if (slice_deadline)
       interp_bridge_set_master_deadline(0);
+
+    /* Entregar NMI al final de cada rodaja de ejecución del invitado.
+     * El intérprete verifica nmi_pending en cada instrucción, pero el AOT
+     * no lo hace; esta puerta asegura que el NMI se entregue dentro de
+     * una rodaja (max 8 frames de invitado) en lugar de al final del
+     * frame de host. */
+    if (g_snes->nmiEnabled && g_snes->nmi_pending) {
+      const uint32_t _resume_in = interp_bridge_lle_resume_pc();
+      const uint16_t saved_S = g_cpu.S;
+      cpu_push_interrupt_frame(&g_cpu);
+      interp_bridge_run_interrupt(&g_cpu, 0x00FEB9);
+      g_cpu.S = saved_S;
+      g_snes->nmi_pending = false;
+      if (so_nmidiag_on()) {
+        fprintf(stderr,
+                "[nmidiag] handler hostf=%d gf=%llu in=%06X out=%06X "
+                "master=%llu\n",
+                counter_global_frames, snes_guest_frame_count(),
+                (unsigned)(_resume_in & 0xFFFFFFu),
+                (unsigned)(interp_bridge_lle_resume_pc() & 0xFFFFFFu),
+                (unsigned long long)g_cpu.master_cycles);
+      }
+    }
 
     uint32_t pc = interp_bridge_lle_resume_pc();
     if ((pc == 0xC084B2u || pc == 0xC084B4u) && g_snes->vIrqEnabled) {
@@ -292,6 +805,34 @@ void RunOneFrameOfGame(void) {
    * to VBLANK so the NMI handler can fire and unblock the game.
    * During frames 1-5 the game is still booting, so we skip this. */
   uint32_t pc = interp_bridge_lle_resume_pc();
+  /* SONDA DEL CORTE Y EL HANDSHAKE (SNESRECOMP_HANDSHAKE_CUT=1, dev, BEAM 22.90).
+   *
+   * Una linea por frame de host, DESPUES de la vuelta del invitado y ANTES de
+   * cualquier entrega: dice en que PC se quedo el invitado, donde esta el haz y
+   * si el comparador de la IRQ ya vencio sin entregar. `hs=1` marca los PC del
+   * bucle del handshake del APU que mide BEAM 22.89 ($C08AF3/$C08AF5 leen
+   * $2140; $C08A5B/$C08A5D son su ida y vuelta). Solo lectura: no toca la
+   * entrega ni el reloj. */
+  { static int hc = -1;
+    if (hc < 0) { const char *e = getenv("SNESRECOMP_HANDSHAKE_CUT");
+                  hc = (e && e[0] && e[0] != '0') ? 1 : 0; }
+    if (hc && g_snes) {
+      const int hs = (pc == 0xC08AF3u || pc == 0xC08AF5u ||
+                      pc == 0xC08A5Bu || pc == 0xC08A5Du) ? 1 : 0;
+      /* `vencida` = el comparador de IRQ ya paso su linea y no hay entrega en
+       * curso. `vT` es la linea programada y `v` la del haz en este instante. */
+      const int vencida = (g_snes->vIrqEnabled && !g_snes->inIrq &&
+                           g_snes->vTimer <= 261u &&
+                           g_snes->vPos >= g_snes->vTimer) ? 1 : 0;
+      fprintf(stderr,
+              "[cut] f=%d pc=%06X v=%u h=%u hs=%d vencida=%d vIrq=%d vT=%u "
+              "inIrq=%d inNmi=%d master=%llu\n",
+              counter_global_frames, (unsigned)pc, (unsigned)g_snes->vPos,
+              (unsigned)g_snes->hPos, hs, vencida, (int)g_snes->vIrqEnabled,
+              (unsigned)g_snes->vTimer, (int)g_snes->inIrq,
+              (int)g_snes->inNmi, (unsigned long long)g_cpu.master_cycles);
+    }
+  }
   if (pc == 0x00FEBD && counter_global_frames > 10) {
     snes_sync_master_clock(g_snes, 225 * 1364);
   }
@@ -369,17 +910,18 @@ void RunOneFrameOfGame(void) {
         const char *hs = getenv("SNESRECOMP_WRAM0_HASTA");
         w0_hasta = (hs && hs[0]) ? atoi(hs) : 200;
         if (w0)
-          fprintf(w0, "# motor WRAM $0000-$00FF integro. fr	master	wram0hex\n");
+          fprintf(w0, "# motor WRAM $0000-$00FF integro. fr	gf	master	wram0hex\n");
         else
           fprintf(stderr, "[wram0] no he podido abrir '%s'\n", pth);
       }
     }
     if (w0 && counter_global_frames <= w0_hasta && g_snes) {
-      fprintf(w0, "%d	%llu	",
+      fprintf(w0, "%d	%llu	%llu	",
               counter_global_frames,
+              snes_guest_frame_count(),
               (unsigned long long)g_cpu.master_cycles);
       for (int a = 0; a < 0x100; a++)
-        fprintf(w0, "%02X", cpu_read8(&g_cpu, 0x00, (uint16_t)a));
+        fprintf(w0, "%02X", (unsigned)g_cpu.ram[a & 0x1FFFFu]);
       fprintf(w0, "\n");
       fflush(w0);   /* por si el proceso se mata desde fuera */
     }
@@ -400,7 +942,18 @@ void RunOneFrameOfGame(void) {
                       "cpu=%llu master=%llu pad=%04X r4200=%02X hIrq=%d vIrq=%d "
                       "irq=%llu nmi=%llu vTimer=%u E4=%04X DA=%02X AFB=%02X "
                       "AFD=%04X D01=%02X DB=%02X PB=%02X DP=%04X S=%04X "
-                      "A=%04X X=%04X Y=%04X P=%02X\n",
+                      "A=%04X X=%04X Y=%04X P=%02X "
+                      /* Color math y base del tilemap: la transicion al combate
+                       * mueve BG4SC por linea y colorea por scanline, asi que sin
+                       * estos cuatro no se puede saber si el cuadro sale mal por
+                       * paleta (fix/cg) o por geometria (bg4sc/bgmode). Campos
+                       * AL FINAL para no romper los parsers de prefijo. */
+                      "cg=%02X cgw=%02X fix=%04X bgmode=%02X bg4sc=%02X "
+                      /* $212C/$212D: si el subscreen no habilita ninguna capa,
+                       * la math contra subscreen DEBE usar el backdrop (CGRAM[0]);
+                       * sin estos dos bytes no se puede saber si el render lee un
+                       * buffer valido o basura de la linea anterior. */
+                      "tm=%02X ts=%02X\n",
               counter_global_frames, g_snes->nmiEnabled,
               (unsigned)interp_bridge_lle_resume_pc(),
               g_ppu ? (int)g_ppu->inidisp : -1,
@@ -436,7 +989,14 @@ void RunOneFrameOfGame(void) {
                * despegan, ese punto es la divergencia (no el ruido de ±1
                * instruccion del instante de muestreo). */
               (unsigned)g_cpu.A, (unsigned)g_cpu.X, (unsigned)g_cpu.Y,
-              (unsigned)g_cpu.P);
+              (unsigned)g_cpu.P,
+              g_ppu ? (unsigned)g_ppu->cgadsub : 0u,
+              g_ppu ? (unsigned)g_ppu->cgwsel : 0u,
+              g_ppu ? (unsigned)g_ppu->fixedColor : 0u,
+              g_ppu ? (unsigned)g_ppu->bgmode : 0u,
+              g_ppu ? (unsigned)g_ppu->bgXsc[3] : 0u,
+              g_ppu ? (unsigned)g_ppu->screenEnabled[0] : 0u,
+              g_ppu ? (unsigned)g_ppu->screenEnabled[1] : 0u);
       /* Ramo del handler de V-IRQ $C0:0221 (medido por desensamblado, no
        * supuesto):
        *   $C0:0229 TCD #$0000      -> DP=$0000 ; $C0:022F/0230 -> DB=$00

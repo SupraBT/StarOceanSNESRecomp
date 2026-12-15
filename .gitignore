@@ -65,6 +65,11 @@ snesrecomp/recompiler-rs/target/
 *.log
 *trace*.log
 *trace*.txt
+*.tsv
+# ...pero las trazas-oraculo de docs/traces SI son fuente y se versionan:
+# son la referencia contra la que se compara el motor. Solo se ignoran las
+# capturas generadas en la raiz (una por corrida de Mesen, de varios MB).
+!/docs/traces/*.tsv
 *.jsonl
 *.dmp
 *.raw

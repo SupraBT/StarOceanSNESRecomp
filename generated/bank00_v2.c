@@ -29,6 +29,10 @@ RecompReturn IrqTrampoline_M1X1(CpuState *cpu);
 RecompReturn LoadString_M1X1(CpuState *cpu);
 RecompReturn LoadStripeImages_M1X1(CpuState *cpu);
 RecompReturn ModeHelper1_M1X1(CpuState *cpu);
+RecompReturn NmiHandler_M0X0(CpuState *cpu);
+RecompReturn NmiHandler_M0X1(CpuState *cpu);
+RecompReturn NmiHandler_M1X0(CpuState *cpu);
+RecompReturn NmiHandler_M1X1(CpuState *cpu);
 RecompReturn NmiTrampoline_M0X0(CpuState *cpu);
 RecompReturn NmiTrampoline_M0X1(CpuState *cpu);
 RecompReturn NmiTrampoline_M1X0(CpuState *cpu);
@@ -41,11 +45,14 @@ RecompReturn ResetHandler_M1X1(CpuState *cpu);
 RecompReturn SendSpcCommand_M1X1(CpuState *cpu);
 RecompReturn SetupPpuAndDma_M1X1(CpuState *cpu);
 RecompReturn ShortWait_M1X1(CpuState *cpu);
+RecompReturn SpcUploadData_M1X1(CpuState *cpu);
+RecompReturn SpcUploadInit_M1X1(CpuState *cpu);
 RecompReturn SpcUploadSetup_M1X1(CpuState *cpu);
 RecompReturn UpdateStatusBar_M1X1(CpuState *cpu);
 RecompReturn UploadTilemaps_M1X1(CpuState *cpu);
 RecompReturn Utility1_M1X1(CpuState *cpu);
 RecompReturn Utility2_M1X1(CpuState *cpu);
+RecompReturn bank_00_80EA_M1X1(CpuState *cpu);
 RecompReturn bank_00_83B3_M1X1(CpuState *cpu);
 RecompReturn bank_00_856A_M1X1(CpuState *cpu);
 RecompReturn bank_00_8E9F_M1X1(CpuState *cpu);
@@ -59,7 +66,10 @@ RecompReturn bank_00_9FB7_M1X1(CpuState *cpu);
 RecompReturn bank_00_AB8C_M1X1(CpuState *cpu);
 RecompReturn bank_00_B03E_M1X1(CpuState *cpu);
 RecompReturn bank_00_B9A8_M1X1(CpuState *cpu);
+RecompReturn SpcUploadInit_M1X1(CpuState *cpu);
 RecompReturn SpcUploadSetup_M1X1(CpuState *cpu);
+RecompReturn bank_00_80EA_M1X1(CpuState *cpu);
+RecompReturn SpcUploadData_M1X1(CpuState *cpu);
 RecompReturn SetupPpuAndDma_M1X1(CpuState *cpu);
 RecompReturn bank_00_83B3_M1X1(CpuState *cpu);
 RecompReturn PpuConfigB_M1X1(CpuState *cpu);
@@ -103,6 +113,1174 @@ RecompReturn IrqTrampoline_M1X0(CpuState *cpu);
 RecompReturn ResetHandler_M1X1(CpuState *cpu);
 RecompReturn BootMmcEntry_M1X1(CpuState *cpu);
 RecompReturn BootMmcEntry_M0X0(CpuState *cpu);
+
+RecompReturn SpcUploadInit_M1X1(CpuState *cpu) {
+  extern const char *g_last_recomp_func;
+  g_last_recomp_func = "SpcUploadInit_M1X1";
+  RecompStackPush("SpcUploadInit_M1X1");
+  cpu_dbg_funcname("SpcUploadInit_M1X1");
+  cpu_trace_func_entry(cpu, 0x008079, "SpcUploadInit_M1X1");
+  if (interp_bridge_lle_master_deadline_reached(cpu)) {
+    RecompStackPop();
+    return interp_bridge_lle_yield_unwind(cpu, 0x008079u);
+  }
+  if (interp_bridge_in_lle_scheduler()) {
+    RecompStackPop();
+    return interp_bridge_lle_yield_unwind(cpu, 0x008079u);
+  }
+  RecompReturn _pending_skip = RECOMP_RETURN_NORMAL;
+  (void)_pending_skip;  /* unused if no NLR site in this fn */
+  uint16 _entry_s = cpu->S;
+  uint8 _hrv = cpu->host_return_valid;
+  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {
+    cpu->host_return_valid = _hrv;
+  }
+  uint32 _host_return_pc24 = 0xFFFFFFFFu;
+  if (_hrv == 2 || _hrv == 3) {
+    uint16 _host_rpcl = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 1u));
+    uint16 _host_rpch = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 2u));
+    uint8 _host_rpb = (_hrv == 3) ? cpu_read8(cpu, 0x00, (uint16)(_entry_s + 3u)) : cpu->PB;
+    _host_return_pc24 = ((uint32)_host_rpb << 16) |
+        (uint16)((((_host_rpch << 8) | _host_rpcl) + 1u) & 0xFFFFu);
+  }
+  (void)_entry_s;  /* used by trampoline balance check */
+  (void)_hrv;
+  (void)_host_return_pc24;
+  if (g_recomp_stack_top >= 1) g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s;
+  L_8079_M1X1:
+    cpu_trace_block(cpu, 0x008079);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008079u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 2;
+    cpu->master_cycles += 16;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_80A1_M1X1; }
+    goto L_807B_M1X1; /* fall-through */
+  L_807B_M1X1:
+    cpu_trace_block(cpu, 0x00807B);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00807Bu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v1 = cpu_read8(cpu, cpu->DB, (uint16)(0x0949));
+    {
+      uint8 _bt = (uint8)((cpu->A & 0xFF) & (_v1 & 0xFF));
+      cpu->_flag_Z = (_bt == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v1 & 0xFF) & 0x80) != 0) ? 1 : 0;
+      cpu->_flag_V = (((_v1 & 0xFF) & 0x40) != 0) ? 1 : 0;
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8085_M1X1; }
+    goto L_8080_M1X1; /* fall-through */
+  L_8080_M1X1:
+    cpu_trace_block(cpu, 0x008080);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008080u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v2 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v2));
+    cpu->_flag_Z = (((_v2 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v2 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if ((0x0380 & 0xFF00) != ((0x0380 + cpu->Y) & 0xFF00)) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* abs,Y read page-cross */
+    uint8 _v3 = cpu_read8(cpu, (uint8)(((((uint32)cpu->DB << 16) + (uint32)0x0380 + (uint32)cpu->Y)) >> 16), (uint16)((((uint32)cpu->DB << 16) + (uint32)0x0380 + (uint32)cpu->Y)));
+    uint16 _v4 = cpu_read_a16(cpu);
+    uint8 _v5 = (uint8)(_v4 & _v3);
+    cpu->_flag_Z = ((_v5) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v5) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v5));
+    goto L_8085_M1X1; /* implicit fall-through */
+  L_8085_M1X1:
+    cpu_trace_block(cpu, 0x008085);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008085u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 78;
+    cpu->master_cycles += 624;
+    uint8 _v6 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v6));
+    cpu->_flag_Z = (((_v6 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v6 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v7 = cpu_read8(cpu, cpu->DB, (uint16)(cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e)) + cpu->Y));
+    uint16 _v8 = cpu_read_a16(cpu);
+    uint8 _v9 = (uint8)(_v8 & _v7);
+    cpu->_flag_Z = ((_v9) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v9) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v9));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v10 = cpu_read8(cpu, cpu->DB, (uint16)(cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x0043))));
+    uint16 _v11 = cpu_read_a16(cpu);
+    uint8 _v12 = (uint8)(_v11 | _v10);
+    cpu->_flag_Z = ((_v12) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v12) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v12));
+    uint8 _v13 = 0x7e;
+    cpu_write_a_m(cpu, (uint16)(_v13));
+    cpu->_flag_Z = (((_v13 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v13 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v14 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v14);
+    uint8 _v15 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v15));
+    cpu->_flag_Z = (((_v15 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v15 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v16 = cpu_read8(cpu, cpu_read8(cpu, 0x00, (uint16)((uint16)(cpu->D + 0x008e) + 2)), cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e)));
+    uint16 _v17 = cpu_read_a16(cpu);
+    uint8 _v18 = (uint8)(_v17 | _v16);
+    cpu->_flag_Z = ((_v18) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v18) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v18));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v19 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x0043 + cpu->X));
+    uint16 _v20 = cpu_read_a16(cpu);
+    uint8 _v21 = (uint8)(_v20 | _v19);
+    cpu->_flag_Z = ((_v21) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v21) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v21));
+    uint8 _v22 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v22));
+    cpu->_flag_Z = (((_v22 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v22 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _src_b = 0x16;
+      uint8 _dst_b = 0x8e;
+      uint8 _old_db = cpu->DB;
+      cpu_trace_event(cpu, 0, CPU_TR_MVN, _src_b, _dst_b);
+      cpu->DB = _dst_b;
+      cpu_trace_db_change(cpu, 0x008098u, _old_db, _dst_b, CPU_TR_MVN);
+      /* MVN/MVP always transfer at least one byte. A is count-minus-one,
+       * and an interrupt resumes at this same opcode with the updated
+       * A/X/Y/DB state. The block's static charge covers the first byte;
+       * each repeated byte costs another seven CPU cycles. */
+      do {
+        uint8 _b = cpu_read8(cpu, _src_b, cpu->X);
+        cpu_write8(cpu, _dst_b, cpu->Y, _b);
+        cpu->X = (uint16)(cpu->X +1);
+        cpu->Y = (uint16)(cpu->Y +1);
+        if (cpu->x_flag) { cpu->X &= 0x00FFu; cpu->Y &= 0x00FFu; }
+        cpu->A = (uint16)(cpu->A - 1);
+        if (cpu->A != 0xFFFF) {
+          if (interp_bridge_lle_master_deadline_reached(cpu)) {
+    RecompStackPop();
+            return interp_bridge_lle_yield_unwind(cpu, 0x008098u);
+          }
+          cpu->cycles += 7;
+          cpu->master_cycles += 7 * 8;
+        }
+      } while (cpu->A != 0xFFFF);
+    }
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v23 = cpu_read8(cpu, cpu->DB, cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x00a9 + cpu->X)));
+    uint16 _v24 = cpu_read_a16(cpu);
+    uint8 _v25 = (uint8)(_v24 & _v23);
+    cpu->_flag_Z = ((_v25) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v25) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v25));
+    /* COP: software interrupt */
+    {
+      uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_write16(cpu, 0x00, cpu->S, cpu->D);
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHD, _old_s, -2);
+    }
+    /* NOP */
+    /* COP: software interrupt */
+    uint16 _v26 = cpu_read_a16(cpu);
+    uint8 _v27 = (uint8)((_v26 & 0xFF) >> 1);
+    cpu->_flag_C = (((_v26 & 0xFF)) & 1) ? 1 : 0;
+    cpu->_flag_Z = ((_v27) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v27) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v27));
+    uint8 _v28 = 0xf0;
+    uint16 _v29 = cpu_read_a16(cpu);
+    uint8 _v30 = (uint8)(_v29 | _v28);
+    cpu->_flag_Z = ((_v30) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v30) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v30));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v31 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x002c));
+    uint8 _v32 = (uint8)(((_v31 & 0xFF) << 1) | cpu->_flag_C);
+    cpu->_flag_C = (((_v31 & 0xFF)) & 0x80) ? 1 : 0;
+    cpu->_flag_Z = ((_v32) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v32) & 0x80) != 0) ? 1 : 0;
+    cpu_write8(cpu, 0x00, (uint16)(cpu->D + 0x002c), _v32);
+    uint8 _v33 = 0x9;
+    uint16 _v34 = cpu_read_a16(cpu);
+    uint8 _v35 = (uint8)(_v34 ^ _v33);
+    cpu->_flag_Z = ((_v35) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v35) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v35));
+    goto L_80AB_M1X1; /* implicit fall-through */
+  L_80AB_M1X1:
+    cpu_trace_block(cpu, 0x0080AB);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080ABu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 2;
+    cpu->master_cycles += 16;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_80B2_M1X1; }
+    goto L_80AD_M1X1; /* fall-through */
+  L_80AD_M1X1:
+    cpu_trace_block(cpu, 0x0080AD);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080ADu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 9;
+    cpu->master_cycles += 72;
+    uint8 _v36 = 0x20;
+    cpu_write_x_x(cpu, (uint16)(_v36));
+    cpu->_flag_Z = (((_v36 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v36 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _src_b = 0x03;
+      uint8 _dst_b = 0x80;
+      uint8 _old_db = cpu->DB;
+      cpu_trace_event(cpu, 0, CPU_TR_MVP, _src_b, _dst_b);
+      cpu->DB = _dst_b;
+      cpu_trace_db_change(cpu, 0x0080afu, _old_db, _dst_b, CPU_TR_MVP);
+      /* MVN/MVP always transfer at least one byte. A is count-minus-one,
+       * and an interrupt resumes at this same opcode with the updated
+       * A/X/Y/DB state. The block's static charge covers the first byte;
+       * each repeated byte costs another seven CPU cycles. */
+      do {
+        uint8 _b = cpu_read8(cpu, _src_b, cpu->X);
+        cpu_write8(cpu, _dst_b, cpu->Y, _b);
+        cpu->X = (uint16)(cpu->X -1);
+        cpu->Y = (uint16)(cpu->Y -1);
+        if (cpu->x_flag) { cpu->X &= 0x00FFu; cpu->Y &= 0x00FFu; }
+        cpu->A = (uint16)(cpu->A - 1);
+        if (cpu->A != 0xFFFF) {
+          if (interp_bridge_lle_master_deadline_reached(cpu)) {
+    RecompStackPop();
+            return interp_bridge_lle_yield_unwind(cpu, 0x0080afu);
+          }
+          cpu->cycles += 7;
+          cpu->master_cycles += 7 * 8;
+        }
+      } while (cpu->A != 0xFFFF);
+    }
+    goto L_80B2_M1X1; /* implicit fall-through */
+  L_80B2_M1X1:
+    cpu_trace_block(cpu, 0x0080B2);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080B2u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 45;
+    cpu->master_cycles += 360;
+    uint8 _v37 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v37));
+    cpu->_flag_Z = (((_v37 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v37 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v38 = cpu_read8(cpu, cpu->DB, cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e + cpu->X)));
+    uint16 _v39 = cpu_read_a16(cpu);
+    uint8 _v40 = (uint8)(_v39 ^ _v38);
+    cpu->_flag_Z = ((_v40) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v40) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v40));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v41 = cpu_read8(cpu, cpu->DB, (uint16)(cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x0043))));
+    uint16 _v42 = cpu_read_a16(cpu);
+    uint8 _v43 = (uint8)(_v42 | _v41);
+    cpu->_flag_Z = ((_v43) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v43) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v43));
+    uint8 _v44 = 0x7e;
+    cpu_write_a_m(cpu, (uint16)(_v44));
+    cpu->_flag_Z = (((_v44 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v44 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v45 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v45);
+    uint8 _v46 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v46));
+    cpu->_flag_Z = (((_v46 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v46 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v47 = cpu_read8(cpu, cpu_read8(cpu, 0x00, (uint16)((uint16)(cpu->D + 0x008e) + 2)), cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e)));
+    uint16 _v48 = cpu_read_a16(cpu);
+    uint8 _v49 = (uint8)(_v48 | _v47);
+    cpu->_flag_Z = ((_v49) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v49) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v49));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v50 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x0043 + cpu->X));
+    uint16 _v51 = cpu_read_a16(cpu);
+    uint8 _v52 = (uint8)(_v51 | _v50);
+    cpu->_flag_Z = ((_v52) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v52) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v52));
+    uint8 _v53 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v53));
+    cpu->_flag_Z = (((_v53 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v53 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    cpu->_flag_I = 0;
+    cpu->P = (uint8)(cpu->P & ~0x04);
+    uint16 _v54 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2116), _v54);
+    uint8 _v55 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v55));
+    cpu->_flag_Z = (((_v55 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v55 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v56 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x420b), _v56);
+    goto L_80CE_M1X1; /* implicit fall-through */
+  L_80CE_M1X1:
+    cpu_trace_block(cpu, 0x0080CE);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080CEu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 10;
+    cpu->master_cycles += 80;
+    uint8 _v57 = 0x4;
+    cpu_write_a_m(cpu, (uint16)(_v57));
+    cpu->_flag_Z = (((_v57 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v57 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _m = cpu_read8(cpu, cpu->DB, (uint16)(0x094a));
+      cpu->_flag_Z = ((_m & cpu->A) == 0) ? 1 : 0;
+      cpu_write8(cpu, cpu->DB, (uint16)(0x094a), (uint8)(_m & ~cpu->A));
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_80FB_M1X1; }
+    goto L_80D5_M1X1; /* fall-through */
+  L_80D5_M1X1:
+    cpu_trace_block(cpu, 0x0080D5);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080D5u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v58 = cpu_read8(cpu, cpu->DB, (uint16)(0x0949));
+    {
+      uint8 _bt = (uint8)((cpu->A & 0xFF) & (_v58 & 0xFF));
+      cpu->_flag_Z = (_bt == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v58 & 0xFF) & 0x80) != 0) ? 1 : 0;
+      cpu->_flag_V = (((_v58 & 0xFF) & 0x40) != 0) ? 1 : 0;
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_80DF_M1X1; }
+    goto L_80DA_M1X1; /* fall-through */
+  L_80DA_M1X1:
+    cpu_trace_block(cpu, 0x0080DA);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080DAu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v59 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v59));
+    cpu->_flag_Z = (((_v59 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v59 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if ((0x0380 & 0xFF00) != ((0x0380 + cpu->Y) & 0xFF00)) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* abs,Y read page-cross */
+    uint8 _v60 = cpu_read8(cpu, (uint8)(((((uint32)cpu->DB << 16) + (uint32)0x0380 + (uint32)cpu->Y)) >> 16), (uint16)((((uint32)cpu->DB << 16) + (uint32)0x0380 + (uint32)cpu->Y)));
+    uint16 _v61 = cpu_read_a16(cpu);
+    uint8 _v62 = (uint8)(_v61 ^ _v60);
+    cpu->_flag_Z = ((_v62) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v62) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v62));
+    goto L_80DF_M1X1; /* implicit fall-through */
+  L_80DF_M1X1:
+    cpu_trace_block(cpu, 0x0080DF);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080DFu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 18;
+    cpu->master_cycles += 144;
+    uint8 _v63 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v63));
+    cpu->_flag_Z = (((_v63 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v63 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v64 = cpu_read8(cpu, cpu->DB, (uint16)(cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e)) + cpu->Y));
+    uint16 _v65 = cpu_read_a16(cpu);
+    uint8 _v66 = (uint8)(_v65 ^ _v64);
+    cpu->_flag_Z = ((_v66) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v66) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v66));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v67 = cpu_read8(cpu, cpu->DB, (uint16)(cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x0043))));
+    uint16 _v68 = cpu_read_a16(cpu);
+    uint8 _v69 = (uint8)(_v68 | _v67);
+    cpu->_flag_Z = ((_v69) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v69) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v69));
+    uint8 _v70 = 0x7e;
+    cpu_write_a_m(cpu, (uint16)(_v70));
+    cpu->_flag_Z = (((_v70 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v70 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v71 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v71);
+    { extern RecompReturn bank_00_80EA_M1X1(CpuState *cpu); cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = bank_00_80EA_M1X1(cpu); RecompStackPop(); return _tc; }  /* tail-call past end: into bank_00_80EA_M1X1 at $80EA */ /* implicit fall-through */
+  L_80FB_M1X1:
+    cpu_trace_block(cpu, 0x0080FB);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080FBu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 10;
+    cpu->master_cycles += 80;
+    uint8 _v72 = 0x80;
+    cpu_write_a_m(cpu, (uint16)(_v72));
+    cpu->_flag_Z = (((_v72 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v72 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _m = cpu_read8(cpu, cpu->DB, (uint16)(0x094a));
+      cpu->_flag_Z = ((_m & cpu->A) == 0) ? 1 : 0;
+      cpu_write8(cpu, cpu->DB, (uint16)(0x094a), (uint8)(_m & ~cpu->A));
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8164_M1X1; }
+    goto L_8102_M1X1; /* fall-through */
+  L_8102_M1X1:
+    cpu_trace_block(cpu, 0x008102);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008102u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v73 = cpu_read8(cpu, cpu->DB, (uint16)(0x0958));
+    cpu_write_a_m(cpu, (uint16)(_v73));
+    cpu->_flag_Z = (((_v73 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v73 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->_flag_N == 0) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8147_M1X1; }
+    goto L_8107_M1X1; /* fall-through */
+  L_8107_M1X1:
+    cpu_trace_block(cpu, 0x008107);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008107u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 4;
+    cpu->master_cycles += 32;
+    uint8 _v74 = cpu_read8(cpu, cpu->DB, (uint16)(0x4800));
+    cpu_write_a_m(cpu, (uint16)(_v74));
+    cpu->_flag_Z = (((_v74 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v74 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    goto L_810A_M1X1; /* implicit fall-through */
+  L_810A_M1X1:
+    cpu_trace_block(cpu, 0x00810A);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00810Au);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 87;
+    cpu->master_cycles += 696;
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    uint8 _v75 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v75));
+    cpu->_flag_Z = (((_v75 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v75 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v76 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4800), _v76);
+    uint8 _v77 = 0x9;
+    cpu_write_a_m(cpu, (uint16)(_v77));
+    cpu->_flag_Z = (((_v77 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v77 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v78 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4310), _v78);
+    uint8 _v79 = cpu_read8(cpu, cpu->DB, (uint16)(0x095b));
+    cpu_write_x_x(cpu, (uint16)(_v79));
+    cpu->_flag_Z = (((_v79 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v79 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v80 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4315), _v80);
+    uint8 _v81 = 0x18;
+    cpu_write_a_m(cpu, (uint16)(_v81));
+    cpu->_flag_Z = (((_v81 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v81 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v82 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4311), _v82);
+    uint8 _v83 = cpu_read8(cpu, cpu->DB, (uint16)(0x0958));
+    cpu_write_a_m(cpu, (uint16)(_v83));
+    cpu->_flag_Z = (((_v83 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v83 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v84 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v84);
+    uint8 _v85 = cpu_read8(cpu, cpu->DB, (uint16)(0x0956));
+    cpu_write_x_x(cpu, (uint16)(_v85));
+    cpu->_flag_Z = (((_v85 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v85 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v86 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4312), _v86);
+    uint8 _v87 = cpu_read8(cpu, cpu->DB, (uint16)(0x0959));
+    cpu_write_x_x(cpu, (uint16)(_v87));
+    cpu->_flag_Z = (((_v87 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v87 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v88 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2116), _v88);
+    uint8 _v89 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v89));
+    cpu->_flag_Z = (((_v89 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v89 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v90 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4801), _v90);
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->A = (uint16)((cpu->A & 0xFF00) | ((_v) & 0xFF));
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    uint16 _v91 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x420b), _v91);
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->A = (uint16)((cpu->A & 0xFF00) | ((_v) & 0xFF));
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    uint16 _v92 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4800), _v92);
+    uint8 _v93 = 0x1;
+    cpu_write_a_m(cpu, (uint16)(_v93));
+    cpu->_flag_Z = (((_v93 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v93 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v94 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4310), _v94);
+    goto L_8164_M1X1;
+  L_8164_M1X1:
+    cpu_trace_block(cpu, 0x008164);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008164u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 10;
+    cpu->master_cycles += 80;
+    uint8 _v95 = 0x10;
+    cpu_write_a_m(cpu, (uint16)(_v95));
+    cpu->_flag_Z = (((_v95 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v95 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _m = cpu_read8(cpu, cpu->DB, (uint16)(0x094a));
+      cpu->_flag_Z = ((_m & cpu->A) == 0) ? 1 : 0;
+      cpu_write8(cpu, cpu->DB, (uint16)(0x094a), (uint8)(_m & ~cpu->A));
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_816B_M1X1; /* fall-through */
+  L_816B_M1X1:
+    cpu_trace_block(cpu, 0x00816B);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00816Bu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 5;
+    cpu->master_cycles += 40;
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v96 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x00db));
+    cpu_write_x_x(cpu, (uint16)(_v96));
+    cpu->_flag_Z = (((_v96 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v96 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_816F_M1X1; /* fall-through */
+  L_816F_M1X1:
+    cpu_trace_block(cpu, 0x00816F);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00816Fu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 14;
+    cpu->master_cycles += 112;
+    uint16 _v97 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4315), _v97);
+    uint8 _v98 = 0x7e;
+    cpu_write_a_m(cpu, (uint16)(_v98));
+    cpu->_flag_Z = (((_v98 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v98 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v99 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v99);
+    uint8 _v100 = 0x73;
+    cpu_write_x_x(cpu, (uint16)(_v100));
+    cpu->_flag_Z = (((_v100 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v100 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    goto L_8109_M1X1;
+  L_8109_M1X1:
+    cpu_trace_block(cpu, 0x008109);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008109u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 3;
+    cpu->master_cycles += 24;
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    goto L_810A_M1X1; /* implicit fall-through */
+  L_8188_M1X1:
+    cpu_trace_block(cpu, 0x008188);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008188u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v101 = cpu_read8(cpu, cpu->DB, (uint16)(0x4212));
+    cpu_write_a_m(cpu, (uint16)(_v101));
+    cpu->_flag_Z = (((_v101 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v101 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->_flag_N == 0) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_818D_M1X1; /* fall-through */
+  L_818D_M1X1:
+    cpu_trace_block(cpu, 0x00818D);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00818Du);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 22;
+    cpu->master_cycles += 176;
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v102 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x00da));
+    cpu_write_a_m(cpu, (uint16)(_v102));
+    cpu->_flag_Z = (((_v102 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v102 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v103 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2100), _v103);
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P & ~0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 0 /*REP*/, _old_p, cpu->P);
+    }
+    uint16 _v104 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v104));
+    cpu->_flag_Z = (((_v104 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v104 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v105 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d03));
+    uint16 _v106 = cpu_read_a16(cpu);
+    uint32 _tc106_105 = (uint32)(_v106 & 0xFFFF) - (uint32)(_v105 & 0xFFFF);
+    cpu->_flag_C = ((_v106 & 0xFFFF) >= (_v105 & 0xFFFF)) ? 1 : 0;
+    cpu->_flag_Z = (((uint16)_tc106_105) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((uint16)_tc106_105) & 0x8000) != 0) ? 1 : 0;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_81B3_M0X1; }
+    goto L_819C_M0X1; /* fall-through */
+  L_819C_M0X1:
+    cpu_trace_block(cpu, 0x00819C);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00819Cu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 39;
+    cpu->master_cycles += 312;
+    uint16 _v107 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d03), _v107);
+    uint16 _v108 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v108));
+    cpu->_flag_Z = (((_v108 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v108 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    cpu->_flag_C = 1;
+    cpu->P = (uint8)(cpu->P | 0x01);
+    uint16 _v109 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d03));
+    uint16 _v110 = cpu_read_a16(cpu);
+    uint16 _v111;
+    if (cpu->_flag_D) {
+      int _bcv = ((_v109 & 0xFFFF) ^ 0xffff) & 0xffff;
+      int _bcd = ((_v110 & 0xFFFF) & 0xf) + (_bcv & 0xf) + cpu->_flag_C;
+      if (_bcd < 0x10) _bcd = (_bcd - 0x6) & ((_bcd - 0x6 < 0) ? 0xf : 0x1f);
+      _bcd = ((_v110 & 0xFFFF) & 0xf0) + (_bcv & 0xf0) + _bcd;
+      if (_bcd < 0x100) _bcd = (_bcd - 0x60) & ((_bcd - 0x60 < 0) ? 0xff : 0x1ff);
+      _bcd = ((_v110 & 0xFFFF) & 0xf00) + (_bcv & 0xf00) + _bcd;
+      if (_bcd < 0x1000) _bcd = (_bcd - 0x600) & ((_bcd - 0x600 < 0) ? 0xfff : 0x1fff);
+      _bcd = ((_v110 & 0xFFFF) & 0xf000) + (_bcv & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v110 & 0xFFFF) & 0x8000) == (_bcv & 0x8000)) && ((_bcv & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd < 0x10000) _bcd -= 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v111 = (uint16)_bcd;
+    } else {
+      uint32 _t111 = (uint32)(_v110 & 0xFFFF) - (uint32)(_v109 & 0xFFFF) - (1 - cpu->_flag_C);
+      _v111 = (uint16)_t111;
+      cpu->_flag_C = (_t111 & 0x10000) ? 0 : 1;
+      cpu->_flag_V = ((((_v110 & 0xFFFF) ^ (_v109 & 0xFFFF)) & ((_v110 & 0xFFFF) ^ _v111) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v111) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v111) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v111));
+    cpu->_flag_C = 0;
+    cpu->P = (uint8)(cpu->P & ~0x01);
+    uint16 _v112 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d0b));
+    uint16 _v113 = cpu_read_a16(cpu);
+    uint16 _v114;
+    if (cpu->_flag_D) {
+      int _bcd = ((_v113 & 0xFFFF) & 0xf) + ((_v112 & 0xFFFF) & 0xf) + cpu->_flag_C;
+      if (_bcd > 0x9) _bcd = ((_bcd + 0x6) & 0xf) + 0x10;
+      _bcd = ((_v113 & 0xFFFF) & 0xf0) + ((_v112 & 0xFFFF) & 0xf0) + _bcd;
+      if (_bcd > 0x9f) _bcd = ((_bcd + 0x60) & 0xff) + 0x100;
+      _bcd = ((_v113 & 0xFFFF) & 0xf00) + ((_v112 & 0xFFFF) & 0xf00) + _bcd;
+      if (_bcd > 0x9ff) _bcd = ((_bcd + 0x600) & 0xfff) + 0x1000;
+      _bcd = ((_v113 & 0xFFFF) & 0xf000) + ((_v112 & 0xFFFF) & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v113 & 0xFFFF) & 0x8000) == ((_v112 & 0xFFFF) & 0x8000)) && (((_v112 & 0xFFFF) & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd > 0x9fff) _bcd += 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v114 = (uint16)_bcd;
+    } else {
+      uint32 _t114 = (uint32)(_v113 & 0xFFFF) + (uint32)(_v112 & 0xFFFF) + cpu->_flag_C;
+      _v114 = (uint16)_t114;
+      cpu->_flag_C = (_t114 & 0x10000) ? 1 : 0;
+      cpu->_flag_V = ((((_v113 & 0xFFFF) ^ _v114) & ((_v112 & 0xFFFF) ^ _v114) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v114) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v114) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v114));
+    uint16 _v115 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d0b), _v115);
+    uint16 _v116 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v116));
+    cpu->_flag_Z = (((_v116 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v116 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v117 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d03), _v117);
+    goto L_81B3_M0X1; /* implicit fall-through */
+  L_81B3_M0X1:
+    cpu_trace_block(cpu, 0x0081B3);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081B3u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 12;
+    cpu->master_cycles += 96;
+    uint16 _v118 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v118));
+    cpu->_flag_Z = (((_v118 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v118 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v119 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d05));
+    uint16 _v120 = cpu_read_a16(cpu);
+    uint32 _tc120_119 = (uint32)(_v120 & 0xFFFF) - (uint32)(_v119 & 0xFFFF);
+    cpu->_flag_C = ((_v120 & 0xFFFF) >= (_v119 & 0xFFFF)) ? 1 : 0;
+    cpu->_flag_Z = (((uint16)_tc120_119) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((uint16)_tc120_119) & 0x8000) != 0) ? 1 : 0;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_81CF_M0X1; }
+    goto L_81BB_M0X1; /* fall-through */
+  L_81BB_M0X1:
+    cpu_trace_block(cpu, 0x0081BB);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081BBu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 34;
+    cpu->master_cycles += 272;
+    uint16 _v121 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v121));
+    cpu->_flag_Z = (((_v121 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v121 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    cpu->_flag_C = 1;
+    cpu->P = (uint8)(cpu->P | 0x01);
+    uint16 _v122 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d05));
+    uint16 _v123 = cpu_read_a16(cpu);
+    uint16 _v124;
+    if (cpu->_flag_D) {
+      int _bcv = ((_v122 & 0xFFFF) ^ 0xffff) & 0xffff;
+      int _bcd = ((_v123 & 0xFFFF) & 0xf) + (_bcv & 0xf) + cpu->_flag_C;
+      if (_bcd < 0x10) _bcd = (_bcd - 0x6) & ((_bcd - 0x6 < 0) ? 0xf : 0x1f);
+      _bcd = ((_v123 & 0xFFFF) & 0xf0) + (_bcv & 0xf0) + _bcd;
+      if (_bcd < 0x100) _bcd = (_bcd - 0x60) & ((_bcd - 0x60 < 0) ? 0xff : 0x1ff);
+      _bcd = ((_v123 & 0xFFFF) & 0xf00) + (_bcv & 0xf00) + _bcd;
+      if (_bcd < 0x1000) _bcd = (_bcd - 0x600) & ((_bcd - 0x600 < 0) ? 0xfff : 0x1fff);
+      _bcd = ((_v123 & 0xFFFF) & 0xf000) + (_bcv & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v123 & 0xFFFF) & 0x8000) == (_bcv & 0x8000)) && ((_bcv & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd < 0x10000) _bcd -= 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v124 = (uint16)_bcd;
+    } else {
+      uint32 _t124 = (uint32)(_v123 & 0xFFFF) - (uint32)(_v122 & 0xFFFF) - (1 - cpu->_flag_C);
+      _v124 = (uint16)_t124;
+      cpu->_flag_C = (_t124 & 0x10000) ? 0 : 1;
+      cpu->_flag_V = ((((_v123 & 0xFFFF) ^ (_v122 & 0xFFFF)) & ((_v123 & 0xFFFF) ^ _v124) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v124) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v124) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v124));
+    cpu->_flag_C = 0;
+    cpu->P = (uint8)(cpu->P & ~0x01);
+    uint16 _v125 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d0d));
+    uint16 _v126 = cpu_read_a16(cpu);
+    uint16 _v127;
+    if (cpu->_flag_D) {
+      int _bcd = ((_v126 & 0xFFFF) & 0xf) + ((_v125 & 0xFFFF) & 0xf) + cpu->_flag_C;
+      if (_bcd > 0x9) _bcd = ((_bcd + 0x6) & 0xf) + 0x10;
+      _bcd = ((_v126 & 0xFFFF) & 0xf0) + ((_v125 & 0xFFFF) & 0xf0) + _bcd;
+      if (_bcd > 0x9f) _bcd = ((_bcd + 0x60) & 0xff) + 0x100;
+      _bcd = ((_v126 & 0xFFFF) & 0xf00) + ((_v125 & 0xFFFF) & 0xf00) + _bcd;
+      if (_bcd > 0x9ff) _bcd = ((_bcd + 0x600) & 0xfff) + 0x1000;
+      _bcd = ((_v126 & 0xFFFF) & 0xf000) + ((_v125 & 0xFFFF) & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v126 & 0xFFFF) & 0x8000) == ((_v125 & 0xFFFF) & 0x8000)) && (((_v125 & 0xFFFF) & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd > 0x9fff) _bcd += 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v127 = (uint16)_bcd;
+    } else {
+      uint32 _t127 = (uint32)(_v126 & 0xFFFF) + (uint32)(_v125 & 0xFFFF) + cpu->_flag_C;
+      _v127 = (uint16)_t127;
+      cpu->_flag_C = (_t127 & 0x10000) ? 1 : 0;
+      cpu->_flag_V = ((((_v126 & 0xFFFF) ^ _v127) & ((_v125 & 0xFFFF) ^ _v127) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v127) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v127) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v127));
+    uint16 _v128 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d0d), _v128);
+    uint16 _v129 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v129));
+    cpu->_flag_Z = (((_v129 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v129 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v130 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d05), _v130);
+    goto L_81CF_M0X1; /* implicit fall-through */
+  L_81CF_M0X1:
+    cpu_trace_block(cpu, 0x0081CF);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081CFu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 131;
+    cpu->master_cycles += 1048;
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P | 0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 1 /*SEP*/, _old_p, cpu->P);
+    }
+    uint8 _v131 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0b));
+    cpu_write_a_m(cpu, (uint16)(_v131));
+    cpu->_flag_Z = (((_v131 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v131 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v132 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210d), _v132);
+    uint8 _v133 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0c));
+    cpu_write_a_m(cpu, (uint16)(_v133));
+    cpu->_flag_Z = (((_v133 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v133 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v134 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210d), _v134);
+    uint8 _v135 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0d));
+    cpu_write_a_m(cpu, (uint16)(_v135));
+    cpu->_flag_Z = (((_v135 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v135 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v136 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210e), _v136);
+    uint8 _v137 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0e));
+    cpu_write_a_m(cpu, (uint16)(_v137));
+    cpu->_flag_Z = (((_v137 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v137 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v138 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210e), _v138);
+    uint8 _v139 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0f));
+    cpu_write_a_m(cpu, (uint16)(_v139));
+    cpu->_flag_Z = (((_v139 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v139 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v140 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210f), _v140);
+    uint8 _v141 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d10));
+    cpu_write_a_m(cpu, (uint16)(_v141));
+    cpu->_flag_Z = (((_v141 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v141 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v142 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210f), _v142);
+    uint8 _v143 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d11));
+    cpu_write_a_m(cpu, (uint16)(_v143));
+    cpu->_flag_Z = (((_v143 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v143 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v144 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2110), _v144);
+    uint8 _v145 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d12));
+    cpu_write_a_m(cpu, (uint16)(_v145));
+    cpu->_flag_Z = (((_v145 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v145 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v146 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2110), _v146);
+    uint8 _v147 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d13));
+    cpu_write_a_m(cpu, (uint16)(_v147));
+    cpu->_flag_Z = (((_v147 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v147 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v148 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2111), _v148);
+    uint8 _v149 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d14));
+    cpu_write_a_m(cpu, (uint16)(_v149));
+    cpu->_flag_Z = (((_v149 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v149 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v150 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2111), _v150);
+    uint8 _v151 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d15));
+    cpu_write_a_m(cpu, (uint16)(_v151));
+    cpu->_flag_Z = (((_v151 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v151 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v152 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2112), _v152);
+    uint8 _v153 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d16));
+    cpu_write_a_m(cpu, (uint16)(_v153));
+    cpu->_flag_Z = (((_v153 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v153 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v154 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2112), _v154);
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P & ~0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 0 /*REP*/, _old_p, cpu->P);
+    }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->A = cpu_read16(cpu, 0x00, cpu->S);
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->_flag_Z = ((cpu->A) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->A) & 0x8000) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +2);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->Y = (uint16)((_v) & 0xFF);  /* x=1 zeros high byte (hw contract) */
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLY, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->X = (uint16)((_v) & 0xFF);  /* x=1 zeros high byte (hw contract) */
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLX, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    {
+      uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->D = cpu_read16(cpu, 0x00, cpu->S);
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->_flag_Z = ((cpu->D) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->D) & 0x8000) != 0) ? 1 : 0;
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLD, _old_s, 2);
+    }
+    { uint8 _old_db = cpu->DB; uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->DB = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->_flag_Z = ((cpu->DB) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->DB) & 0x80) != 0) ? 1 : 0;
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLB, _old_s, +1);
+      cpu_trace_db_change(cpu, 0x00821fu, _old_db, cpu->DB, CPU_TR_PLB); }
+    cpu_trace_event(cpu, 0, CPU_TR_RTI, 0, 0);
+    { cpu->S = (uint16)(cpu->S + 1); cpu->P = cpu_read8(cpu, 0x00, cpu->S); cpu_p_to_mirrors(cpu);
+      cpu->S = (uint16)(cpu->S + 2);  /* pull + discard PC */
+      if (!cpu->emulation) cpu->S = (uint16)(cpu->S + 1);  /* native: pull + discard PB */
+      cpu_trace_px_record(cpu, 0, 3 /*RTI*/, cpu->P, cpu->P);
+    RecompStackPop();
+      return RECOMP_RETURN_NORMAL; /* RTI: popped interrupt frame */ }
+  L_8147_M1X1:
+    cpu_trace_block(cpu, 0x008147);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008147u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 38;
+    cpu->master_cycles += 304;
+    uint8 _v155 = cpu_read8(cpu, cpu->DB, (uint16)(0x095b));
+    cpu_write_x_x(cpu, (uint16)(_v155));
+    cpu->_flag_Z = (((_v155 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v155 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v156 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4315), _v156);
+    uint8 _v157 = cpu_read8(cpu, cpu->DB, (uint16)(0x0958));
+    cpu_write_a_m(cpu, (uint16)(_v157));
+    cpu->_flag_Z = (((_v157 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v157 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v158 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v158);
+    uint8 _v159 = cpu_read8(cpu, cpu->DB, (uint16)(0x0956));
+    cpu_write_x_x(cpu, (uint16)(_v159));
+    cpu->_flag_Z = (((_v159 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v159 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v160 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4312), _v160);
+    uint8 _v161 = cpu_read8(cpu, cpu->DB, (uint16)(0x0959));
+    cpu_write_x_x(cpu, (uint16)(_v161));
+    cpu->_flag_Z = (((_v161 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v161 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v162 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2116), _v162);
+    uint8 _v163 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v163));
+    cpu->_flag_Z = (((_v163 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v163 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v164 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x420b), _v164);
+    goto L_8164_M1X1; /* implicit fall-through */
+  L_80A1_M1X1:
+    cpu_trace_block(cpu, 0x0080A1);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080A1u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 10;
+    cpu->master_cycles += 80;
+    uint8 _v165 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v165));
+    cpu->_flag_Z = (((_v165 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v165 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _m = cpu_read8(cpu, cpu->DB, (uint16)(0x094a));
+      cpu->_flag_Z = ((_m & cpu->A) == 0) ? 1 : 0;
+      cpu_write8(cpu, cpu->DB, (uint16)(0x094a), (uint8)(_m & ~cpu->A));
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_80CE_M1X1; }
+    goto L_80A8_M1X1; /* fall-through */
+  L_80A8_M1X1:
+    cpu_trace_block(cpu, 0x0080A8);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080A8u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 4;
+    cpu->master_cycles += 32;
+    uint8 _v166 = cpu_read8(cpu, cpu->DB, (uint16)(0x0949));
+    {
+      uint8 _bt = (uint8)((cpu->A & 0xFF) & (_v166 & 0xFF));
+      cpu->_flag_Z = (_bt == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v166 & 0xFF) & 0x80) != 0) ? 1 : 0;
+      cpu->_flag_V = (((_v166 & 0xFF) & 0x40) != 0) ? 1 : 0;
+    }
+    goto L_80AB_M1X1; /* implicit fall-through */
+  RecompStackPop();
+  return RECOMP_RETURN_NORMAL;
+}
+
 
 RecompReturn SpcUploadSetup_M1X1(CpuState *cpu) {
   extern const char *g_last_recomp_func;
@@ -175,6 +1353,728 @@ RecompReturn SpcUploadSetup_M1X1(CpuState *cpu) {
     cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
     RecompStackPop();
     return RECOMP_RETURN_NORMAL; /* cross-bank JML to $21168E skipped — not a valid LoROM code address (decoder followed garbage operand past an RTS) */
+  RecompStackPop();
+  return RECOMP_RETURN_NORMAL;
+}
+
+
+RecompReturn bank_00_80EA_M1X1(CpuState *cpu) {
+  extern const char *g_last_recomp_func;
+  g_last_recomp_func = "bank_00_80EA_M1X1";
+  RecompStackPush("bank_00_80EA_M1X1");
+  cpu_dbg_funcname("bank_00_80EA_M1X1");
+  cpu_trace_func_entry(cpu, 0x0080EA, "bank_00_80EA_M1X1");
+  if (interp_bridge_lle_master_deadline_reached(cpu)) {
+    RecompStackPop();
+    return interp_bridge_lle_yield_unwind(cpu, 0x0080EAu);
+  }
+  RecompReturn _pending_skip = RECOMP_RETURN_NORMAL;
+  (void)_pending_skip;  /* unused if no NLR site in this fn */
+  uint16 _entry_s = cpu->S;
+  uint8 _hrv = cpu->host_return_valid;
+  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {
+    cpu->host_return_valid = _hrv;
+  }
+  uint32 _host_return_pc24 = 0xFFFFFFFFu;
+  if (_hrv == 2 || _hrv == 3) {
+    uint16 _host_rpcl = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 1u));
+    uint16 _host_rpch = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 2u));
+    uint8 _host_rpb = (_hrv == 3) ? cpu_read8(cpu, 0x00, (uint16)(_entry_s + 3u)) : cpu->PB;
+    _host_return_pc24 = ((uint32)_host_rpb << 16) |
+        (uint16)((((_host_rpch << 8) | _host_rpcl) + 1u) & 0xFFFFu);
+  }
+  (void)_entry_s;  /* used by trampoline balance check */
+  (void)_hrv;
+  (void)_host_return_pc24;
+  if (g_recomp_stack_top >= 1) g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s;
+  L_80EA_M1X1:
+    cpu_trace_block(cpu, 0x0080EA);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080EAu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 18;
+    cpu->master_cycles += 144;
+    uint8 _v1 = 0x80;
+    cpu_write_x_x(cpu, (uint16)(_v1));
+    cpu->_flag_Z = (((_v1 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v1 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v2 = cpu_read8(cpu, cpu_read8(cpu, 0x00, (uint16)((uint16)(cpu->D + 0x008e) + 2)), cpu_read16(cpu, 0x00, (uint16)(cpu->D + 0x008e)));
+    uint16 _v3 = cpu_read_a16(cpu);
+    uint8 _v4 = (uint8)(_v3 | _v2);
+    cpu->_flag_Z = ((_v4) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v4) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v4));
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v5 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x0043 + cpu->X));
+    uint16 _v6 = cpu_read_a16(cpu);
+    uint8 _v7 = (uint8)(_v6 | _v5);
+    cpu->_flag_Z = ((_v7) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v7) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v7));
+    uint8 _v8 = 0x0;
+    cpu_write_x_x(cpu, (uint16)(_v8));
+    cpu->_flag_Z = (((_v8 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v8 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    RecompStackPop();
+    return RECOMP_RETURN_NORMAL; /* cross-bank JML to $21168E skipped — not a valid LoROM code address (decoder followed garbage operand past an RTS) */
+  RecompStackPop();
+  return RECOMP_RETURN_NORMAL;
+}
+
+
+RecompReturn SpcUploadData_M1X1(CpuState *cpu) {
+  extern const char *g_last_recomp_func;
+  g_last_recomp_func = "SpcUploadData_M1X1";
+  RecompStackPush("SpcUploadData_M1X1");
+  cpu_dbg_funcname("SpcUploadData_M1X1");
+  cpu_trace_func_entry(cpu, 0x0080F7, "SpcUploadData_M1X1");
+  if (interp_bridge_lle_master_deadline_reached(cpu)) {
+    RecompStackPop();
+    return interp_bridge_lle_yield_unwind(cpu, 0x0080F7u);
+  }
+  if (interp_bridge_in_lle_scheduler()) {
+    RecompStackPop();
+    return interp_bridge_lle_yield_unwind(cpu, 0x0080F7u);
+  }
+  RecompReturn _pending_skip = RECOMP_RETURN_NORMAL;
+  (void)_pending_skip;  /* unused if no NLR site in this fn */
+  uint16 _entry_s = cpu->S;
+  uint8 _hrv = cpu->host_return_valid;
+  if (cpu_take_tailcall_return_context(&_entry_s, &_hrv)) {
+    cpu->host_return_valid = _hrv;
+  }
+  uint32 _host_return_pc24 = 0xFFFFFFFFu;
+  if (_hrv == 2 || _hrv == 3) {
+    uint16 _host_rpcl = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 1u));
+    uint16 _host_rpch = cpu_read8(cpu, 0x00, (uint16)(_entry_s + 2u));
+    uint8 _host_rpb = (_hrv == 3) ? cpu_read8(cpu, 0x00, (uint16)(_entry_s + 3u)) : cpu->PB;
+    _host_return_pc24 = ((uint32)_host_rpb << 16) |
+        (uint16)((((_host_rpch << 8) | _host_rpcl) + 1u) & 0xFFFFu);
+  }
+  (void)_entry_s;  /* used by trampoline balance check */
+  (void)_hrv;
+  (void)_host_return_pc24;
+  if (g_recomp_stack_top >= 1) g_cpu_entry_s[g_recomp_stack_top - 1] = _entry_s;
+  L_80F7_M1X1:
+    cpu_trace_block(cpu, 0x0080F7);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0080F7u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 17;
+    cpu->master_cycles += 136;
+    /* COP: software interrupt */
+    {
+      uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_write16(cpu, 0x00, cpu->S, cpu->D);
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHD, _old_s, -2);
+    }
+    /* NOP */
+    goto L_811A_M1X1;
+  L_811A_M1X1:
+    cpu_trace_block(cpu, 0x00811A);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00811Au);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v1 = cpu_read8(cpu, 0x00, (uint16)(cpu->S + 0x00a9));
+    uint16 _v2 = cpu_read_a16(cpu);
+    uint8 _v3 = (uint8)(_v2 ^ _v1);
+    cpu->_flag_Z = ((_v3) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v3) & 0x80) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v3));
+    cpu->_flag_C = 0;
+    cpu->P = (uint8)(cpu->P & ~0x01);
+    goto L_811D_M1X1; /* implicit fall-through */
+  L_811D_M1X1:
+    cpu_trace_block(cpu, 0x00811D);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00811Du);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 62;
+    cpu->master_cycles += 496;
+    uint16 _v4 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4311), _v4);
+    uint8 _v5 = cpu_read8(cpu, cpu->DB, (uint16)(0x0958));
+    cpu_write_a_m(cpu, (uint16)(_v5));
+    cpu->_flag_Z = (((_v5 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v5 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v6 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v6);
+    uint8 _v7 = cpu_read8(cpu, cpu->DB, (uint16)(0x0956));
+    cpu_write_x_x(cpu, (uint16)(_v7));
+    cpu->_flag_Z = (((_v7 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v7 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v8 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4312), _v8);
+    uint8 _v9 = cpu_read8(cpu, cpu->DB, (uint16)(0x0959));
+    cpu_write_x_x(cpu, (uint16)(_v9));
+    cpu->_flag_Z = (((_v9 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v9 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v10 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2116), _v10);
+    uint8 _v11 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v11));
+    cpu->_flag_Z = (((_v11 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v11 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v12 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4801), _v12);
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->A = (uint16)((cpu->A & 0xFF00) | ((_v) & 0xFF));
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    uint16 _v13 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x420b), _v13);
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->A = (uint16)((cpu->A & 0xFF00) | ((_v) & 0xFF));
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    uint16 _v14 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4800), _v14);
+    uint8 _v15 = 0x1;
+    cpu_write_a_m(cpu, (uint16)(_v15));
+    cpu->_flag_Z = (((_v15 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v15 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v16 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4310), _v16);
+    goto L_8164_M1X1;
+  L_8164_M1X1:
+    cpu_trace_block(cpu, 0x008164);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008164u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 10;
+    cpu->master_cycles += 80;
+    uint8 _v17 = 0x10;
+    cpu_write_a_m(cpu, (uint16)(_v17));
+    cpu->_flag_Z = (((_v17 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v17 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    {
+      uint8 _m = cpu_read8(cpu, cpu->DB, (uint16)(0x094a));
+      cpu->_flag_Z = ((_m & cpu->A) == 0) ? 1 : 0;
+      cpu_write8(cpu, cpu->DB, (uint16)(0x094a), (uint8)(_m & ~cpu->A));
+    }
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_816B_M1X1; /* fall-through */
+  L_816B_M1X1:
+    cpu_trace_block(cpu, 0x00816B);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00816Bu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 5;
+    cpu->master_cycles += 40;
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v18 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x00db));
+    cpu_write_x_x(cpu, (uint16)(_v18));
+    cpu->_flag_Z = (((_v18 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v18 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_816F_M1X1; /* fall-through */
+  L_816F_M1X1:
+    cpu_trace_block(cpu, 0x00816F);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00816Fu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 14;
+    cpu->master_cycles += 112;
+    uint16 _v19 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4315), _v19);
+    uint8 _v20 = 0x7e;
+    cpu_write_a_m(cpu, (uint16)(_v20));
+    cpu->_flag_Z = (((_v20 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v20 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v21 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4314), _v21);
+    uint8 _v22 = 0x73;
+    cpu_write_x_x(cpu, (uint16)(_v22));
+    cpu->_flag_Z = (((_v22 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v22 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    goto L_8109_M1X1;
+  L_8109_M1X1:
+    cpu_trace_block(cpu, 0x008109);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008109u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 28;
+    cpu->master_cycles += 224;
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    { uint16 _old_s = cpu->S;
+      cpu_write8(cpu, 0x00, cpu->S, (uint8)(cpu->A & 0xFF));
+      cpu->S = (uint16)(cpu->S - 1);
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PHA, _old_s, -1); }
+    uint8 _v23 = 0x2;
+    cpu_write_a_m(cpu, (uint16)(_v23));
+    cpu->_flag_Z = (((_v23 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v23 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v24 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4800), _v24);
+    uint8 _v25 = 0x9;
+    cpu_write_a_m(cpu, (uint16)(_v25));
+    cpu->_flag_Z = (((_v25 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v25 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v26 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4310), _v26);
+    uint8 _v27 = cpu_read8(cpu, cpu->DB, (uint16)(0x095b));
+    cpu_write_x_x(cpu, (uint16)(_v27));
+    cpu->_flag_Z = (((_v27 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v27 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v28 = cpu_read_x16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x4315), _v28);
+    uint8 _v29 = 0x18;
+    cpu_write_a_m(cpu, (uint16)(_v29));
+    cpu->_flag_Z = (((_v29 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v29 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    goto L_811D_M1X1; /* implicit fall-through */
+  L_8188_M1X1:
+    cpu_trace_block(cpu, 0x008188);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x008188u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 6;
+    cpu->master_cycles += 48;
+    uint8 _v30 = cpu_read8(cpu, cpu->DB, (uint16)(0x4212));
+    cpu_write_a_m(cpu, (uint16)(_v30));
+    cpu->_flag_Z = (((_v30 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v30 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    if (cpu->_flag_N == 0) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_8188_M1X1; }
+    goto L_818D_M1X1; /* fall-through */
+  L_818D_M1X1:
+    cpu_trace_block(cpu, 0x00818D);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00818Du);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 22;
+    cpu->master_cycles += 176;
+    if (cpu->D & 0xFF) { cpu->cycles += 1; cpu->master_cycles += 8; }  /* D.l != 0 */
+    uint8 _v31 = cpu_read8(cpu, 0x00, (uint16)(cpu->D + 0x00da));
+    cpu_write_a_m(cpu, (uint16)(_v31));
+    cpu->_flag_Z = (((_v31 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v31 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v32 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2100), _v32);
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P & ~0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 0 /*REP*/, _old_p, cpu->P);
+    }
+    uint16 _v33 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v33));
+    cpu->_flag_Z = (((_v33 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v33 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v34 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d03));
+    uint16 _v35 = cpu_read_a16(cpu);
+    uint32 _tc35_34 = (uint32)(_v35 & 0xFFFF) - (uint32)(_v34 & 0xFFFF);
+    cpu->_flag_C = ((_v35 & 0xFFFF) >= (_v34 & 0xFFFF)) ? 1 : 0;
+    cpu->_flag_Z = (((uint16)_tc35_34) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((uint16)_tc35_34) & 0x8000) != 0) ? 1 : 0;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_81B3_M0X1; }
+    goto L_819C_M0X1; /* fall-through */
+  L_819C_M0X1:
+    cpu_trace_block(cpu, 0x00819C);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x00819Cu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 39;
+    cpu->master_cycles += 312;
+    uint16 _v36 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d03), _v36);
+    uint16 _v37 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v37));
+    cpu->_flag_Z = (((_v37 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v37 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    cpu->_flag_C = 1;
+    cpu->P = (uint8)(cpu->P | 0x01);
+    uint16 _v38 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d03));
+    uint16 _v39 = cpu_read_a16(cpu);
+    uint16 _v40;
+    if (cpu->_flag_D) {
+      int _bcv = ((_v38 & 0xFFFF) ^ 0xffff) & 0xffff;
+      int _bcd = ((_v39 & 0xFFFF) & 0xf) + (_bcv & 0xf) + cpu->_flag_C;
+      if (_bcd < 0x10) _bcd = (_bcd - 0x6) & ((_bcd - 0x6 < 0) ? 0xf : 0x1f);
+      _bcd = ((_v39 & 0xFFFF) & 0xf0) + (_bcv & 0xf0) + _bcd;
+      if (_bcd < 0x100) _bcd = (_bcd - 0x60) & ((_bcd - 0x60 < 0) ? 0xff : 0x1ff);
+      _bcd = ((_v39 & 0xFFFF) & 0xf00) + (_bcv & 0xf00) + _bcd;
+      if (_bcd < 0x1000) _bcd = (_bcd - 0x600) & ((_bcd - 0x600 < 0) ? 0xfff : 0x1fff);
+      _bcd = ((_v39 & 0xFFFF) & 0xf000) + (_bcv & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v39 & 0xFFFF) & 0x8000) == (_bcv & 0x8000)) && ((_bcv & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd < 0x10000) _bcd -= 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v40 = (uint16)_bcd;
+    } else {
+      uint32 _t40 = (uint32)(_v39 & 0xFFFF) - (uint32)(_v38 & 0xFFFF) - (1 - cpu->_flag_C);
+      _v40 = (uint16)_t40;
+      cpu->_flag_C = (_t40 & 0x10000) ? 0 : 1;
+      cpu->_flag_V = ((((_v39 & 0xFFFF) ^ (_v38 & 0xFFFF)) & ((_v39 & 0xFFFF) ^ _v40) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v40) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v40) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v40));
+    cpu->_flag_C = 0;
+    cpu->P = (uint8)(cpu->P & ~0x01);
+    uint16 _v41 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d0b));
+    uint16 _v42 = cpu_read_a16(cpu);
+    uint16 _v43;
+    if (cpu->_flag_D) {
+      int _bcd = ((_v42 & 0xFFFF) & 0xf) + ((_v41 & 0xFFFF) & 0xf) + cpu->_flag_C;
+      if (_bcd > 0x9) _bcd = ((_bcd + 0x6) & 0xf) + 0x10;
+      _bcd = ((_v42 & 0xFFFF) & 0xf0) + ((_v41 & 0xFFFF) & 0xf0) + _bcd;
+      if (_bcd > 0x9f) _bcd = ((_bcd + 0x60) & 0xff) + 0x100;
+      _bcd = ((_v42 & 0xFFFF) & 0xf00) + ((_v41 & 0xFFFF) & 0xf00) + _bcd;
+      if (_bcd > 0x9ff) _bcd = ((_bcd + 0x600) & 0xfff) + 0x1000;
+      _bcd = ((_v42 & 0xFFFF) & 0xf000) + ((_v41 & 0xFFFF) & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v42 & 0xFFFF) & 0x8000) == ((_v41 & 0xFFFF) & 0x8000)) && (((_v41 & 0xFFFF) & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd > 0x9fff) _bcd += 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v43 = (uint16)_bcd;
+    } else {
+      uint32 _t43 = (uint32)(_v42 & 0xFFFF) + (uint32)(_v41 & 0xFFFF) + cpu->_flag_C;
+      _v43 = (uint16)_t43;
+      cpu->_flag_C = (_t43 & 0x10000) ? 1 : 0;
+      cpu->_flag_V = ((((_v42 & 0xFFFF) ^ _v43) & ((_v41 & 0xFFFF) ^ _v43) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v43) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v43) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v43));
+    uint16 _v44 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d0b), _v44);
+    uint16 _v45 = cpu_read16(cpu, cpu->DB, (uint16)(0x0cff));
+    cpu_write_a_m(cpu, (uint16)(_v45));
+    cpu->_flag_Z = (((_v45 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v45 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v46 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d03), _v46);
+    goto L_81B3_M0X1; /* implicit fall-through */
+  L_81B3_M0X1:
+    cpu_trace_block(cpu, 0x0081B3);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081B3u);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 12;
+    cpu->master_cycles += 96;
+    uint16 _v47 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v47));
+    cpu->_flag_Z = (((_v47 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v47 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v48 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d05));
+    uint16 _v49 = cpu_read_a16(cpu);
+    uint32 _tc49_48 = (uint32)(_v49 & 0xFFFF) - (uint32)(_v48 & 0xFFFF);
+    cpu->_flag_C = ((_v49 & 0xFFFF) >= (_v48 & 0xFFFF)) ? 1 : 0;
+    cpu->_flag_Z = (((uint16)_tc49_48) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((uint16)_tc49_48) & 0x8000) != 0) ? 1 : 0;
+    if (cpu->_flag_Z == 1) { cpu->cycles += 1; cpu->master_cycles += 8; goto L_81CF_M0X1; }
+    goto L_81BB_M0X1; /* fall-through */
+  L_81BB_M0X1:
+    cpu_trace_block(cpu, 0x0081BB);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081BBu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 34;
+    cpu->master_cycles += 272;
+    uint16 _v50 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v50));
+    cpu->_flag_Z = (((_v50 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v50 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    cpu->_flag_C = 1;
+    cpu->P = (uint8)(cpu->P | 0x01);
+    uint16 _v51 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d05));
+    uint16 _v52 = cpu_read_a16(cpu);
+    uint16 _v53;
+    if (cpu->_flag_D) {
+      int _bcv = ((_v51 & 0xFFFF) ^ 0xffff) & 0xffff;
+      int _bcd = ((_v52 & 0xFFFF) & 0xf) + (_bcv & 0xf) + cpu->_flag_C;
+      if (_bcd < 0x10) _bcd = (_bcd - 0x6) & ((_bcd - 0x6 < 0) ? 0xf : 0x1f);
+      _bcd = ((_v52 & 0xFFFF) & 0xf0) + (_bcv & 0xf0) + _bcd;
+      if (_bcd < 0x100) _bcd = (_bcd - 0x60) & ((_bcd - 0x60 < 0) ? 0xff : 0x1ff);
+      _bcd = ((_v52 & 0xFFFF) & 0xf00) + (_bcv & 0xf00) + _bcd;
+      if (_bcd < 0x1000) _bcd = (_bcd - 0x600) & ((_bcd - 0x600 < 0) ? 0xfff : 0x1fff);
+      _bcd = ((_v52 & 0xFFFF) & 0xf000) + (_bcv & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v52 & 0xFFFF) & 0x8000) == (_bcv & 0x8000)) && ((_bcv & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd < 0x10000) _bcd -= 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v53 = (uint16)_bcd;
+    } else {
+      uint32 _t53 = (uint32)(_v52 & 0xFFFF) - (uint32)(_v51 & 0xFFFF) - (1 - cpu->_flag_C);
+      _v53 = (uint16)_t53;
+      cpu->_flag_C = (_t53 & 0x10000) ? 0 : 1;
+      cpu->_flag_V = ((((_v52 & 0xFFFF) ^ (_v51 & 0xFFFF)) & ((_v52 & 0xFFFF) ^ _v53) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v53) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v53) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v53));
+    cpu->_flag_C = 0;
+    cpu->P = (uint8)(cpu->P & ~0x01);
+    uint16 _v54 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d0d));
+    uint16 _v55 = cpu_read_a16(cpu);
+    uint16 _v56;
+    if (cpu->_flag_D) {
+      int _bcd = ((_v55 & 0xFFFF) & 0xf) + ((_v54 & 0xFFFF) & 0xf) + cpu->_flag_C;
+      if (_bcd > 0x9) _bcd = ((_bcd + 0x6) & 0xf) + 0x10;
+      _bcd = ((_v55 & 0xFFFF) & 0xf0) + ((_v54 & 0xFFFF) & 0xf0) + _bcd;
+      if (_bcd > 0x9f) _bcd = ((_bcd + 0x60) & 0xff) + 0x100;
+      _bcd = ((_v55 & 0xFFFF) & 0xf00) + ((_v54 & 0xFFFF) & 0xf00) + _bcd;
+      if (_bcd > 0x9ff) _bcd = ((_bcd + 0x600) & 0xfff) + 0x1000;
+      _bcd = ((_v55 & 0xFFFF) & 0xf000) + ((_v54 & 0xFFFF) & 0xf000) + _bcd;
+      cpu->_flag_V = (((_v55 & 0xFFFF) & 0x8000) == ((_v54 & 0xFFFF) & 0x8000)) && (((_v54 & 0xFFFF) & 0x8000) != (_bcd & 0x8000)) ? 1 : 0;
+      if (_bcd > 0x9fff) _bcd += 0x6000;
+      cpu->_flag_C = (_bcd > 0xffff) ? 1 : 0;
+      _v56 = (uint16)_bcd;
+    } else {
+      uint32 _t56 = (uint32)(_v55 & 0xFFFF) + (uint32)(_v54 & 0xFFFF) + cpu->_flag_C;
+      _v56 = (uint16)_t56;
+      cpu->_flag_C = (_t56 & 0x10000) ? 1 : 0;
+      cpu->_flag_V = ((((_v55 & 0xFFFF) ^ _v56) & ((_v54 & 0xFFFF) ^ _v56) & 0x8000) != 0) ? 1 : 0;
+    }
+    cpu->_flag_Z = ((_v56) == 0) ? 1 : 0;
+    cpu->_flag_N = (((_v56) & 0x8000) != 0) ? 1 : 0;
+    cpu_write_a_m(cpu, (uint16)(_v56));
+    uint16 _v57 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d0d), _v57);
+    uint16 _v58 = cpu_read16(cpu, cpu->DB, (uint16)(0x0d01));
+    cpu_write_a_m(cpu, (uint16)(_v58));
+    cpu->_flag_Z = (((_v58 & 0xFFFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v58 & 0xFFFF)) & 0x8000) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v59 = cpu_read_a16(cpu);
+    cpu_write16(cpu, cpu->DB, (uint16)(0x0d05), _v59);
+    goto L_81CF_M0X1; /* implicit fall-through */
+  L_81CF_M0X1:
+    cpu_trace_block(cpu, 0x0081CF);
+    WatchdogCheck();
+    if (interp_bridge_lle_master_deadline_reached(cpu)) {
+      RecompStackPop();
+      return interp_bridge_lle_yield_unwind(cpu, 0x0081CFu);
+    }
+    cpu->coprocessor_master_cycles = cpu->master_cycles;
+    cpu->cycles += 131;
+    cpu->master_cycles += 1048;
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P | 0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 1 /*SEP*/, _old_p, cpu->P);
+    }
+    uint8 _v60 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0b));
+    cpu_write_a_m(cpu, (uint16)(_v60));
+    cpu->_flag_Z = (((_v60 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v60 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v61 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210d), _v61);
+    uint8 _v62 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0c));
+    cpu_write_a_m(cpu, (uint16)(_v62));
+    cpu->_flag_Z = (((_v62 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v62 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v63 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210d), _v63);
+    uint8 _v64 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0d));
+    cpu_write_a_m(cpu, (uint16)(_v64));
+    cpu->_flag_Z = (((_v64 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v64 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v65 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210e), _v65);
+    uint8 _v66 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0e));
+    cpu_write_a_m(cpu, (uint16)(_v66));
+    cpu->_flag_Z = (((_v66 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v66 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v67 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210e), _v67);
+    uint8 _v68 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d0f));
+    cpu_write_a_m(cpu, (uint16)(_v68));
+    cpu->_flag_Z = (((_v68 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v68 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v69 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210f), _v69);
+    uint8 _v70 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d10));
+    cpu_write_a_m(cpu, (uint16)(_v70));
+    cpu->_flag_Z = (((_v70 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v70 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v71 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x210f), _v71);
+    uint8 _v72 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d11));
+    cpu_write_a_m(cpu, (uint16)(_v72));
+    cpu->_flag_Z = (((_v72 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v72 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v73 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2110), _v73);
+    uint8 _v74 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d12));
+    cpu_write_a_m(cpu, (uint16)(_v74));
+    cpu->_flag_Z = (((_v74 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v74 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v75 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2110), _v75);
+    uint8 _v76 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d13));
+    cpu_write_a_m(cpu, (uint16)(_v76));
+    cpu->_flag_Z = (((_v76 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v76 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v77 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2111), _v77);
+    uint8 _v78 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d14));
+    cpu_write_a_m(cpu, (uint16)(_v78));
+    cpu->_flag_Z = (((_v78 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v78 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v79 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2111), _v79);
+    uint8 _v80 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d15));
+    cpu_write_a_m(cpu, (uint16)(_v80));
+    cpu->_flag_Z = (((_v80 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v80 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v81 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2112), _v81);
+    uint8 _v82 = cpu_read8(cpu, cpu->DB, (uint16)(0x0d16));
+    cpu_write_a_m(cpu, (uint16)(_v82));
+    cpu->_flag_Z = (((_v82 & 0xFF)) == 0) ? 1 : 0;
+    cpu->_flag_N = ((((_v82 & 0xFF)) & 0x80) != 0) ? 1 : 0;
+    cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+    uint16 _v83 = cpu_read_a16(cpu);
+    cpu_write8(cpu, cpu->DB, (uint16)(0x2112), _v83);
+    {
+      uint8 _old_p = cpu->P;
+      cpu_mirrors_to_p(cpu);
+      cpu->P = (uint8)(cpu->P & ~0x20);
+      cpu_p_to_mirrors(cpu);
+      cpu_trace_px_record(cpu, 0, 0 /*REP*/, _old_p, cpu->P);
+    }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->A = cpu_read16(cpu, 0x00, cpu->S);
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->_flag_Z = ((cpu->A) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->A) & 0x8000) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLA, _old_s, +2);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->Y = (uint16)((_v) & 0xFF);  /* x=1 zeros high byte (hw contract) */
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLY, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    { uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      uint8 _v = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->X = (uint16)((_v) & 0xFF);  /* x=1 zeros high byte (hw contract) */
+      cpu->_flag_Z = ((_v) == 0) ? 1 : 0;
+      cpu->_flag_N = (((_v) & 0x80) != 0) ? 1 : 0;
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLX, _old_s, +1);
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0)); }
+    {
+      uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->D = cpu_read16(cpu, 0x00, cpu->S);
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->_flag_Z = ((cpu->D) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->D) & 0x8000) != 0) ? 1 : 0;
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLD, _old_s, 2);
+    }
+    { uint8 _old_db = cpu->DB; uint16 _old_s = cpu->S;
+      cpu->S = (uint16)(cpu->S + 1);
+      cpu->DB = cpu_read8(cpu, 0x00, cpu->S);
+      cpu->_flag_Z = ((cpu->DB) == 0) ? 1 : 0;
+      cpu->_flag_N = (((cpu->DB) & 0x80) != 0) ? 1 : 0;
+      cpu->P = (uint8)((cpu->P & ~0x82) | (cpu->_flag_Z ? 0x02 : 0) | (cpu->_flag_N ? 0x80 : 0));
+      cpu_trace_stack_op(cpu, 0, CPU_STACK_OP_PLB, _old_s, +1);
+      cpu_trace_db_change(cpu, 0x00821fu, _old_db, cpu->DB, CPU_TR_PLB); }
+    cpu_trace_event(cpu, 0, CPU_TR_RTI, 0, 0);
+    { cpu->S = (uint16)(cpu->S + 1); cpu->P = cpu_read8(cpu, 0x00, cpu->S); cpu_p_to_mirrors(cpu);
+      cpu->S = (uint16)(cpu->S + 2);  /* pull + discard PC */
+      if (!cpu->emulation) cpu->S = (uint16)(cpu->S + 1);  /* native: pull + discard PB */
+      cpu_trace_px_record(cpu, 0, 3 /*RTI*/, cpu->P, cpu->P);
+    RecompStackPop();
+      return RECOMP_RETURN_NORMAL; /* RTI: popped interrupt frame */ }
   RecompStackPop();
   return RECOMP_RETURN_NORMAL;
 }
@@ -9356,7 +11256,7 @@ RecompReturn NmiTrampoline_M1X1(CpuState *cpu) {
     cpu->cycles += 4;
     cpu->master_cycles += 32;
     cpu->PB = 0xC0; /* JML into bank $C0 */
-    { cpu->host_return_valid = _hrv; RecompReturn _tc = interp_tier_dispatch_tail(cpu, 0xC00000u, 0x00FEB9u, _entry_s, _hrv); RecompStackPop(); return _tc; }  /* cross-bank JML missing exact M1X1 body -> authoritative LLE */
+    { extern RecompReturn NmiHandler_M1X1(CpuState *cpu); cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = NmiHandler_M1X1(cpu); RecompStackPop(); return _tc; }  /* tail-call cross-bank into NmiHandler_M1X1 at $C00000 (JML unresolved successor) */
   RecompStackPop();
   return RECOMP_RETURN_NORMAL;
 }
@@ -9402,7 +11302,7 @@ RecompReturn NmiTrampoline_M0X0(CpuState *cpu) {
     cpu->cycles += 4;
     cpu->master_cycles += 32;
     cpu->PB = 0xC0; /* JML into bank $C0 */
-    { cpu->host_return_valid = _hrv; RecompReturn _tc = interp_tier_dispatch_tail(cpu, 0xC00000u, 0x00FEB9u, _entry_s, _hrv); RecompStackPop(); return _tc; }  /* cross-bank JML missing exact M0X0 body -> authoritative LLE */
+    { extern RecompReturn NmiHandler_M0X0(CpuState *cpu); cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = NmiHandler_M0X0(cpu); RecompStackPop(); return _tc; }  /* tail-call cross-bank into NmiHandler_M0X0 at $C00000 (JML unresolved successor) */
   RecompStackPop();
   return RECOMP_RETURN_NORMAL;
 }
@@ -9448,7 +11348,7 @@ RecompReturn NmiTrampoline_M0X1(CpuState *cpu) {
     cpu->cycles += 4;
     cpu->master_cycles += 32;
     cpu->PB = 0xC0; /* JML into bank $C0 */
-    { cpu->host_return_valid = _hrv; RecompReturn _tc = interp_tier_dispatch_tail(cpu, 0xC00000u, 0x00FEB9u, _entry_s, _hrv); RecompStackPop(); return _tc; }  /* cross-bank JML missing exact M0X1 body -> authoritative LLE */
+    { extern RecompReturn NmiHandler_M0X1(CpuState *cpu); cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = NmiHandler_M0X1(cpu); RecompStackPop(); return _tc; }  /* tail-call cross-bank into NmiHandler_M0X1 at $C00000 (JML unresolved successor) */
   RecompStackPop();
   return RECOMP_RETURN_NORMAL;
 }
@@ -9494,7 +11394,7 @@ RecompReturn NmiTrampoline_M1X0(CpuState *cpu) {
     cpu->cycles += 4;
     cpu->master_cycles += 32;
     cpu->PB = 0xC0; /* JML into bank $C0 */
-    { cpu->host_return_valid = _hrv; RecompReturn _tc = interp_tier_dispatch_tail(cpu, 0xC00000u, 0x00FEB9u, _entry_s, _hrv); RecompStackPop(); return _tc; }  /* cross-bank JML missing exact M1X0 body -> authoritative LLE */
+    { extern RecompReturn NmiHandler_M1X0(CpuState *cpu); cpu->host_return_valid = _hrv; cpu_tailcall_inherit_return_context(_entry_s, _hrv); RecompReturn _tc = NmiHandler_M1X0(cpu); RecompStackPop(); return _tc; }  /* tail-call cross-bank into NmiHandler_M1X0 at $C00000 (JML unresolved successor) */
   RecompStackPop();
   return RECOMP_RETURN_NORMAL;
 }
@@ -10192,6 +12092,22 @@ RecompReturn BootMmcEntry_M0X0(CpuState *cpu) {
 }
 
 
+void SpcUploadInit(CpuState *cpu) {
+  RecompReturn _r;
+  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
+    case 0: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M0X0 LLE */
+    case 1: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M0X1 LLE */
+    case 2: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M1X0 LLE */
+    case 3: _r = SpcUploadInit_M1X1(cpu); break;
+    default: _r = interp_tier_dispatch(cpu, 0x008079u); break;
+  }
+  if (_r != RECOMP_RETURN_NORMAL) {
+    fprintf(stderr,
+      "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
+      (int)_r, "SpcUploadInit");
+    abort();
+  }
+}
 void SpcUploadSetup(CpuState *cpu) {
   RecompReturn _r;
   switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
@@ -10205,6 +12121,38 @@ void SpcUploadSetup(CpuState *cpu) {
     fprintf(stderr,
       "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
       (int)_r, "SpcUploadSetup");
+    abort();
+  }
+}
+void bank_00_80EA(CpuState *cpu) {
+  RecompReturn _r;
+  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
+    case 0: _r = interp_tier_dispatch(cpu, 0x0080eau); break; /* exact M0X0 LLE */
+    case 1: _r = interp_tier_dispatch(cpu, 0x0080eau); break; /* exact M0X1 LLE */
+    case 2: _r = interp_tier_dispatch(cpu, 0x0080eau); break; /* exact M1X0 LLE */
+    case 3: _r = bank_00_80EA_M1X1(cpu); break;
+    default: _r = interp_tier_dispatch(cpu, 0x0080eau); break;
+  }
+  if (_r != RECOMP_RETURN_NORMAL) {
+    fprintf(stderr,
+      "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
+      (int)_r, "bank_00_80EA");
+    abort();
+  }
+}
+void SpcUploadData(CpuState *cpu) {
+  RecompReturn _r;
+  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
+    case 0: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M0X0 LLE */
+    case 1: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M0X1 LLE */
+    case 2: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M1X0 LLE */
+    case 3: _r = SpcUploadData_M1X1(cpu); break;
+    default: _r = interp_tier_dispatch(cpu, 0x0080f7u); break;
+  }
+  if (_r != RECOMP_RETURN_NORMAL) {
+    fprintf(stderr,
+      "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
+      (int)_r, "SpcUploadData");
     abort();
   }
 }
@@ -10791,38 +12739,6 @@ void BootMmcEntry(CpuState *cpu) {
     fprintf(stderr,
       "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
       (int)_r, "BootMmcEntry");
-    abort();
-  }
-}
-void SpcUploadInit(CpuState *cpu) {
-  RecompReturn _r;
-  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
-    case 0: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M0X0 LLE */
-    case 1: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M0X1 LLE */
-    case 2: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M1X0 LLE */
-    case 3: _r = interp_tier_dispatch(cpu, 0x008079u); break; /* exact M1X1 LLE */
-    default: _r = interp_tier_dispatch(cpu, 0x008079u); break;
-  }
-  if (_r != RECOMP_RETURN_NORMAL) {
-    fprintf(stderr,
-      "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
-      (int)_r, "SpcUploadInit");
-    abort();
-  }
-}
-void SpcUploadData(CpuState *cpu) {
-  RecompReturn _r;
-  switch (((cpu->m_flag & 1) << 1) | (cpu->x_flag & 1)) {
-    case 0: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M0X0 LLE */
-    case 1: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M0X1 LLE */
-    case 2: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M1X0 LLE */
-    case 3: _r = interp_tier_dispatch(cpu, 0x0080f7u); break; /* exact M1X1 LLE */
-    default: _r = interp_tier_dispatch(cpu, 0x0080f7u); break;
-  }
-  if (_r != RECOMP_RETURN_NORMAL) {
-    fprintf(stderr,
-      "[recomp] non-local-return SKIP_%d leaked past void alias %s\n",
-      (int)_r, "SpcUploadData");
     abort();
   }
 }
