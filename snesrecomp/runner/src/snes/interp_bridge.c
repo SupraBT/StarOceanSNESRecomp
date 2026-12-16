@@ -1112,7 +1112,6 @@ static int _interp_run_core(CpuState *cpu, uint32_t entry_pc24,
 #endif
 
     sync_cpu_to_interp(cpu, &in);
-    in.nmi_pending_ptr = &g_snes->nmi_pending;
     in.k  = (uint8)((entry_pc24 >> 16) & 0xFF);
     in.pc = (uint16)(entry_pc24 & 0xFFFF);
 
@@ -1641,7 +1640,7 @@ static int _interp_run_core(CpuState *cpu, uint32_t entry_pc24,
                     old->write_epoch==now.write_epoch &&
                     old->continuous_read_epoch==now.continuous_read_epoch) {
                     now.repeats=old->repeats+1;
-                    if (now.repeats>=2 && !(g_snes && g_snes->vPos < 225u)) {
+                    if (now.repeats>=2 && !(g_snes && pc_before >= 0x00F6FEu && pc_before <= 0x00F703u && !g_snes->inNmi)) {
                         /* Stable CPU/memory state is a genuine cooperative
                          * wait.  The owning scheduler advances idle hardware
                          * to the next timer comparator or vblank and resumes
@@ -2131,7 +2130,6 @@ static int _interp_run_core(CpuState *cpu, uint32_t entry_pc24,
             cpu->cycles        += (uint64_t)_cyc;
             cpu->master_cycles += _master;
             cpu->coprocessor_master_cycles = cpu->master_cycles;
-            if (g_snes) snes_advance_master_cycles(g_snes, (uint32_t)_master);
             if (g_snes) snes_sync_master_clock(g_snes, cpu->master_cycles);
             if (g_snes && g_snes->cart)
                 cart_sync_coprocessors(g_snes->cart, cpu->master_cycles);
@@ -2329,16 +2327,7 @@ static int _interp_run_core(CpuState *cpu, uint32_t entry_pc24,
                 int _saved_bounce_owner = s_interp_bounce_owner_depth;
                 s_interp_bounce_recomp_base = g_recomp_stack_top;
                 s_interp_bounce_owner_depth = s_interp_bridge_depth;
-                /* Capture master cycles before AOT body runs so we can
-                 * advance the beam/SPC by the cycles executed in compiled
-                 * code. Without this, AOT code (e.g. the $4210 poll loop)
-                 * runs without advancing the beam, so vblank never arrives
-                 * and the game spins forever waiting for $4210 bit 7. */
-                uint64_t _mc_pre = cpu->master_cycles;
                 RecompReturn _air = cpu_dispatch_pc_paired(cpu, target, _fs);
-                uint64_t _mc_delta = cpu->master_cycles - _mc_pre;
-                if (g_snes && _mc_delta > 0)
-                    snes_advance_master_cycles(g_snes, (uint32_t)_mc_delta);
                 s_interp_bounce_owner_depth = _saved_bounce_owner;
                 s_interp_bounce_recomp_base = _saved_bounce_base;
                 g_interp_apu_driving = _apu_drv;

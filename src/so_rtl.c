@@ -28,27 +28,6 @@ static void so_irq_log(const char *src, int linea) {
   fprintf(stderr, "[irqlog] hf=%llu gf=%llu v=%d src=%s\n",
           counter_global_frames, snes_guest_frame_count(), linea, src);
 }
-/* SNESRECOMP_NMIDIAG=1: diagnostico de entrega de NMI.
- *
- * Existen DOS sitios que arman el latch $4210 bit 7 y hasta ahora ninguno
- * dejaba rastro del instante:
- *   arm=beam   -> snes_advance_beam() al entrar en vblank (v==225), que es lo
- *                 que hace el hardware.
- *   arm=driver -> este archivo, al principio del frame de host (master
- *                 arbitrario, normalmente 0 de frame).
- * La traza por instruccion no puede distinguirlos porque solo ve el valor
- * resultante. Esta linea si: dice quien lo armo, con que haz y con que reloj.
- * Coste cero si la variable no esta (un int cacheado por proceso). Diagnostico
- * puro: no altera el orden ni un solo valor del emulador. */
-static int so_nmidiag_on(void) {
-  static int v = -1;
-  if (v < 0) {
-    const char *e = getenv("SNESRECOMP_NMIDIAG");
-    v = (e && e[0] && e[0] != '0') ? 1 : 0;
-  }
-  return v;
-}
-
 /* Star Ocean runs as a whole-program interpreter target: the recompiler
  * produced only a handful of entry stubs (I_NMI / I_IRQ / I_RESET plus the
  * bank $C0 entry), so the frame driver runs the real ROM under interp816 via
@@ -419,7 +398,17 @@ void SoDrawPpuFrame(void) {
 void RunOneFrameOfGame(void) {
   static bool g_did_reset = false;
   if (!g_did_reset) {
-    cpu_state_init(&g_cpu, g_ram);
+    /* Si un estado ya se cargó (carga manual con F1, o carga al arrancar
+     * con SNESRECOMP_LOAD_STATE), cpu_state_init borraría registros,
+     * ciclos y reloj maestro cargados. Solo falta fijar el puntero a RAM,
+     * que la carga no guarda. */
+    extern int g_state_file_cpu_loaded;
+    if (g_state_file_cpu_loaded) {
+      g_cpu.ram = g_ram;
+      g_cpu.coprocessor_master_cycles = g_cpu.master_cycles;
+    } else {
+      cpu_state_init(&g_cpu, g_ram);
+    }
     g_did_reset = true;
 #ifndef SNESRECOMP_CLEAN_BUILD
     fprintf(stderr, "[so_rtl] cpu_state_init done\n");
@@ -437,94 +426,20 @@ void RunOneFrameOfGame(void) {
   /* Tabla HDMA vigente durante este frame (hardware la latchea al empezar). */
   SoHdmaLatchFrameStart();
 
-  /* Deliver NMI if the game has enabled it.
-   *
-   * El latch de $4210 bit 7 NO se arma de forma incondicional: se rearma solo
-   * cuando el invitado YA CONSUMIO el anterior.  MEDIDO sobre la traza del
-   * motor (40 frames de arranque, 1.413.874 filas): el invitado sondea $4210
-   * 24 veces en cada uno de los frames 0-2, en dos bucles ENCADENADOS del
-   * mismo handler:
-   *
-   *   $00F6F5  SEP
-   *   $00F6F7  LDA $4210 / AND #$80 / BNE $00F6F7   (espera a que bit 7 = 0)
-   *   $00F6FE  LDA $4210 / AND #$80 / BEQ $00F6FE   (espera a que bit 7 = 1)
-   *   $00F705  LDA $4210 / RTS
-   *
-   * El primer bucle ve 82 y luego 02: eso lo produce el AUTOLIMPADO en la
-   * lectura (snes.c, `snes->inNmi = false`), que es load-bearing.  El segundo
-   * bucle se queda en 02 durante 22 vueltas y NO ve 01 en ningun momento: lo
-   * que lo saca es el FIN DE FOTOGRAMA de host, no el reloj del invitado.  Por
-   * eso el rearme tiene que seguir siendo POR FOTOGRAMA DE HOST, y por eso los
-   * tres intentos de hacerlo de otro modo cuelgan, cada uno justo en el punto
-   * que su error predice:
-   *   - sin autolimpado        -> cuelga en el BNE de $00F6F7 (nunca ve 0).
-   *   - rearme "si habilitado" -> cuelga en el BEQ de $00F6FE (nunca ve 1):
-   *     en los frames 1-4 el invitado tiene nmiEnabled = 0.
-   *   - rearme por reloj MAESTRO -> cuelga en el BEQ de $00F6FE, medido:
-   *     2.810 filas. El reloj del invitado avanza 1.558 ciclos por fotograma
-   *     en el arranque (m=2892..4450 en el frame 0), o sea ~0,4% de los
-   *     357.368 de un fotograma: la scanline de NMI (241*1364 = 328.724) esta
-   *     a 105 fotogramas de distancia y no llega nunca.
-   *
-   * La condicion correcta es "el invitado ya leyo el flag", que es lo unico
-   * que la traza sostiene: en el frame 0 el primer $4210 devuelve 82 y todos
-   * los siguientes 02, y en el frame 1 pasa igual (m=4518 -> 82).  Rearmar
-   * sobre un latch ya puesto seria asignar un 1 encima de un 1 que el invitado
-   * todavia no ha leido, y ese es justo el valor espurio que el autolimpado
-   * existe para evitar.
-   *
-   * CUARTO INTENTO, MEDIDO Y REVERTIDO EL 2026-10-05: rearme en el FLANCO DE
-   * VBLANK del modelo (en snes_advance_beam(), al subir inVblank), que es donde
-   * lo pone el hardware. SE ATASCA, con la misma firma que el segundo intento:
-   *   - el motor no cuelga (sale con RC=0) pero se queda en 2.810 filas,
-   *   - 893 vueltas en el bucle $00F6FE / $00F701 / $00F703 (el BEQ),
-   *   - $4210 devuelve $22 las 894 veces: bit 7 = 0 para siempre.
-   * CAUSA, MEDIDA: en esos 40 frames el haz del motor avanza 63.656 master
-   * (2.809 pasos x 22,7 master), o sea 46,7 lineas de barrido. Para entrar en
-   * vblank hacen falta 225 lineas (225 x 1364 = 306.900 master). El flanco NO
-   * LLEGA, asi que el latch nunca se rearma y el invitado espera un NMI que el
-   * modelo no produce nunca.
-   *
-   * O sea que el problema de fondo NO es donde se rearma, sino que el reloj del
-   * invitado no avanza a velocidad de hardware mientras esta en el bucle de
-   * sondeo (0,4% de un fotograma). Es la MISMA causa que el tercer intento, y
-   * la circularidad sigue cerrada: para que el latch se arme por vblank hace
-   * falta que el haz llegue a v=225, y para que llegue hace falta que el motor
-   * ejecute mas trabajo del que ejecuta. Arreglarlo pasa por el modelo de $4212
-   * (su tick esta DESHABILITADO durante el juego, medido), no por aqui. */
-  /* ARMADO DEL LATCH: se elimino el `if (!inNmi) inNmi = true` que habia
-   * aqui. El latch $4210 bit 7 lo arma SOLO el haz al entrar en vblank
-   * (snes_advance_beam, v==225), que es lo que hace el hardware.
-   *
-   * MEDIDO con SNESRECOMP_NMIDIAG (Fase 0), frames 0-13: el armado por frame
-   * de host ponia el latch en master=0 con el haz en v=0, y el primer sondeo
-   * del invitado en $00:F6F7 leia 0x82 en vez de 0x02 y tomaba el BNE una vez
-   * de mas (3 instrucciones de ventaja sobre Mesen, filas 128-133 de la
-   * traza). A partir del frame 1 el latch ya venia armado por el haz
-   * (arm=beam), asi que el armado del driver era redundante ademas de
-   * adelantado.
-   *
-   * Consecuencia querida: si un frame de host no cruza el borde de vblank,
-   * NO se entrega NMI, porque el haz no lo genero. Es lo que hace el
-   * hardware y lo que hoy falta en los frames que solo ejecutan ~90
-   * instrucciones (ver ENCICLOPEDIA §17 y el plan de depuracion, Fase 3). */
-  const int _nmi_armed_before = g_snes->inNmi ? 1 : 0;
-  if (so_nmidiag_on()) {
-    fprintf(stderr,
-            "[nmidiag] hostf=%d gf=%llu latch=%s master=%llu v=%u h=%u "
-            "nmiEn=%d\n",
-            counter_global_frames, snes_guest_frame_count(),
-            _nmi_armed_before ? "beam" : "none",
-            (unsigned long long)g_cpu.master_cycles,
-            (unsigned)g_snes->vPos, (unsigned)g_snes->hPos,
-            g_snes->nmiEnabled ? 1 : 0);
+  /* Entrega NMI como el binario antiguo: el driver arma el latch al inicio
+   * de cada frame de host y entra al handler solo si la NMI esta habilitada. */
+  g_snes->inNmi = true;
+  if (g_snes->nmiEnabled) {
+    const uint16_t saved_S = g_cpu.S;
+    cpu_push_interrupt_frame(&g_cpu);
+    interp_bridge_run_interrupt(&g_cpu, 0x00FEB9);
+    g_cpu.S = saved_S;
   }
 
-  /* El NMI se entrega dentro del bucle de guardia, después de cada
-   * rodaja de ejecución del invitado (ver código cerca de la línea 760).
-   * Usamos nmi_pending (armado por el haz en v=225, no autolimpable por
-   * lecturas de $4210) para no perder el NMI si el invitado lee $4210
-   * entre rodajas. */
+  /* $4210 bit 7 se autolimpia al leerlo (snes_readReg). Se rearma al
+   * inicio del siguiente frame de host en el bloque NMI de arriba; el
+   * invitado ($00F6F5) sondea $4210 y espera a ver 0x82/0x02. No cambiar
+   * este rearme sin medir la traza del motor. */
   uint32_t resume = interp_bridge_lle_resume_pc();
   if (!resume)
     resume = 0x00FEC1;
@@ -761,29 +676,6 @@ void RunOneFrameOfGame(void) {
     interp_bridge_run_until_quiescent(&g_cpu, resume);
     if (slice_deadline)
       interp_bridge_set_master_deadline(0);
-
-    /* Entregar NMI al final de cada rodaja de ejecución del invitado.
-     * El intérprete verifica nmi_pending en cada instrucción, pero el AOT
-     * no lo hace; esta puerta asegura que el NMI se entregue dentro de
-     * una rodaja (max 8 frames de invitado) en lugar de al final del
-     * frame de host. */
-    if (g_snes->nmiEnabled && g_snes->nmi_pending) {
-      const uint32_t _resume_in = interp_bridge_lle_resume_pc();
-      const uint16_t saved_S = g_cpu.S;
-      cpu_push_interrupt_frame(&g_cpu);
-      interp_bridge_run_interrupt(&g_cpu, 0x00FEB9);
-      g_cpu.S = saved_S;
-      g_snes->nmi_pending = false;
-      if (so_nmidiag_on()) {
-        fprintf(stderr,
-                "[nmidiag] handler hostf=%d gf=%llu in=%06X out=%06X "
-                "master=%llu\n",
-                counter_global_frames, snes_guest_frame_count(),
-                (unsigned)(_resume_in & 0xFFFFFFu),
-                (unsigned)(interp_bridge_lle_resume_pc() & 0xFFFFFFu),
-                (unsigned long long)g_cpu.master_cycles);
-      }
-    }
 
     uint32_t pc = interp_bridge_lle_resume_pc();
     if ((pc == 0xC084B2u || pc == 0xC084B4u) && g_snes->vIrqEnabled) {

@@ -66,10 +66,6 @@ struct Interp816 {
   bool c, z, v, n, i, d, xf, mf, e;
   /* interrupts */
   bool irqWanted, nmiWanted;
-  bool *nmi_pending_ptr; /* -> Snes::nmi_pending (main CPU) or NULL (SA-1).
-                          * Set true by the beam at v==225; cleared when the
-                          * NMI is delivered. Checked each interpreted
-                          * instruction so NMI lands on the exact scanline. */
   /* power state (WAI / STP) */
   bool waiting, stopped;
   /* The main-CPU fallback tier historically treats BRK as a host bridge
@@ -85,7 +81,6 @@ Interp816 *interp816_init(void *mem, Interp816ReadHandler read,
 void     interp816_free(Interp816 *cpu);
 void     interp816_reset(Interp816 *cpu);
 void     interp816_set_brk_hook_enabled(Interp816 *cpu, bool enabled);
-void     interp816_set_nmi_pending_ptr(Interp816 *cpu, bool *ptr);
 int      interp816_runOpcode(Interp816 *cpu);   /* runs one opcode; returns cycles */
 uint8_t  interp816_getFlags(Interp816 *cpu);
 void     interp816_setFlags(Interp816 *cpu, uint8_t val);

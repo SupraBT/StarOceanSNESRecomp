@@ -245,8 +245,6 @@ struct Ppu {
   uint8_t wsOamRightHintStrict;
   uint8_t wsOamRightHint[16];
   uint8_t lastMosaicModulo;
-  uint8_t mosaicVcounter;  // contador de mosaic vertical (estado por linea)
-  uint8_t mosaicVoffset;   // fila origen = y - mosaicVoffset
   uint8_t lastBrightnessMult;
   bool lineHasSprites;
   // Active kPpuRenderFlags_* set by PpuBeginDrawing. Kept outside the stable
@@ -303,8 +301,8 @@ extern uint8_t g_snes_ppu_dbg_layer_mask;
 #define PPU_bg3priority(ppu) (ppu->bgmode & 0x8)
 #define PPU_bigTiles(ppu, layer) (ppu->bgmode >> layer & 0x10)
 
-#define PPU_mosaicEnabled(ppu, layer) (ppu->mosaic & (1 << layer))
-#define PPU_mosaicSize(ppu) ((ppu->mosaic >> 4) + 1)
+#define PPU_mosaicEnabled(ppu, layer) (ppu->mosaic & (0x10 << (layer)))
+#define PPU_mosaicSize(ppu) ((ppu->mosaic & 0x0f) + 1)
 
 #define PPU_bgTilemapWider(ppu, layer) (ppu->bgXsc[layer] & 0x1)
 #define PPU_bgTilemapHigher(ppu, layer) (ppu->bgXsc[layer] & 0x2)

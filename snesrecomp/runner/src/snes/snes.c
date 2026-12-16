@@ -229,7 +229,7 @@ void snes_reset(Snes* snes, bool hard) {
   snes->hTimer = 0x1ff;
   snes->vTimer = 0x1ff;
   snes->inNmi = false;
-  snes->nmi_pending = false;
+  snes->_reserved_nmi = false;
   snes->inIrq = false;
   snes->inVblank = false;
   snes->autoJoyRead = false;
@@ -383,18 +383,6 @@ uint16_t SwapInputBits(uint16_t x) {
   return joypad_auto_read_word(x);
 }
 
-/* SNESRECOMP_NMIDIAG=1 (ver so_rtl.c): registra el instante y el haz en que
- * el modelo arma el latch de NMI. Este es el unico punto hardware-fiel: el haz
- * entra en vblank (v==225). Cacheado: una lectura de getenv por proceso. */
-static int s_nmidiag_on(void) {
-  static int v = -1;
-  if (v < 0) {
-    const char *e = getenv("SNESRECOMP_NMIDIAG");
-    v = (e && e[0] && e[0] != '0') ? 1 : 0;
-  }
-  return v;
-}
-
 /* Traza opt-in del auto-joypad: dos lineas por frame, cuando se arma y cuando
  * caduca. Los sondeos del invitado NO se trazan aqui: el blocktrace ya publica
  * `master` y `pc24` de cada instruccion, y con eso se ve que el primer sondeo
@@ -457,14 +445,6 @@ static void snes_advance_beam(Snes *snes, uint32_t clocks, bool check_irq) {
       if (v == 225u) {
         pclog_frame_boundary();
         wram_dump_frame(snes);
-        /* Bit 7 de $4210 (RDNMI) se pone al entrar en vblank (scanline 225). */
-        snes->inNmi = true;
-        snes->nmi_pending = true;
-        if (s_nmidiag_on())
-          fprintf(stderr,
-                  "[nmidiag] beam arm beamML=%llu v=%u h=%u gf=%llu\n",
-                  (unsigned long long)snes->beamMasterLast, (unsigned)v,
-                  (unsigned)h, snes_guest_frame_count());
       }
     }
   }
@@ -496,7 +476,7 @@ uint8_t snes_readReg(Snes* snes, uint16_t adr) {
     case 0x4210: {
       /* $4210 = NMI status + CPU revision + open bus */
       extern CpuState g_cpu;
-      snes_advance_master_cycles(snes, (uint32_t)(g_cpu.master_cycles - snes->beamMasterLast));
+      snes_sync_master_clock(snes, g_cpu.master_cycles);
       uint8_t val = 0x42; // CPU version (bit 1) + open bus (bit 6)
       val |= snes->inNmi << 7; // bit 7 = VBlank flag (independiente de nmiEnabled)
       snes->inNmi = false;

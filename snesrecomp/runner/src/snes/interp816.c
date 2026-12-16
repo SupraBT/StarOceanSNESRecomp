@@ -107,10 +107,6 @@ void interp816_set_brk_hook_enabled(Interp816 *cpu, bool enabled) {
   if (cpu) cpu->brkHookEnabled = enabled;
 }
 
-void interp816_set_nmi_pending_ptr(Interp816 *cpu, bool *ptr) {
-  if (cpu) cpu->nmi_pending_ptr = ptr;
-}
-
 void interp816_saveload(Interp816 *cpu, SaveLoadInfo *sli) {
   sli->func(sli, &cpu->a, offsetof(Interp816, cyclesUsed) - offsetof(Interp816, a));
 }
@@ -315,14 +311,6 @@ int interp816_runOpcode(Interp816* cpu) {
     }
   }
   if(cpu->stopped) return 1;
-
-  /* NMI latch armado por el haz (v==225). Se entrega en la siguiente
-   * instrucción interpretada, dando el timing exacto de scanline del
-   * hardware. nmi_pending_ptr es NULL para SA-1 (usa su propio nmiWanted). */
-  if (cpu->nmi_pending_ptr && *cpu->nmi_pending_ptr) {
-    cpu->nmiWanted = true;
-    *cpu->nmi_pending_ptr = false;
-  }
 
   bool interruptPending = cpu->nmiWanted || cpu->irqWanted;
   if(cpu->waiting) {

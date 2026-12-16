@@ -481,9 +481,8 @@ void ppu_runLine(Ppu* ppu, int line) {
   /* Per-line HDMA state must be captured here, not at end-of-frame: games can
    * rewrite windows and scroll registers before every scanline. */
   debug_server_on_ppu_line(line);
-  /* Tabla de bloques de mosaic horizontal. $2106 puede cambiar por HDMA en
-   * cada linea (el flash de combate de Star Ocean sube/baja el tamano 2..7),
-   * asi que se recalcula cuando cambia el tamano, no solo en la linea 0. */
+  /* $2106 puede cambiar por HDMA en cada linea; recalcular la tabla si
+   * cambia el tamano antes de dibujar esta linea. */
   if (PPU_mosaicSize(ppu) != ppu->lastMosaicModulo) {
     int mod = PPU_mosaicSize(ppu);
     ppu->lastMosaicModulo = mod;
@@ -496,8 +495,7 @@ void ppu_runLine(Ppu* ppu, int line) {
     // Always-on: snapshot the OAM the scanline renderer is about to consume.
     debug_server_on_oam_render();
     ppu_log_bg_state(ppu);
-    ppu->mosaicVcounter = 0;
-    ppu->mosaicVoffset = 0;
+
 
     // CGRAM palette protection: re-apply saved palette at pre-render line.
     // The game's DMA repeatedly writes zeros from empty WRAM $7E:D913.
@@ -520,17 +518,6 @@ void ppu_runLine(Ppu* ppu, int line) {
     ppu->timeOver = false;
     ppu->evenFrame = !ppu->evenFrame;
   } else {  
-    /* Mosaic vertical (contador de hardware, como ares mosaic.cpp): arranca
-     * en la linea 1 y recarga con el tamano actual de $2106 al agotarse. */
-    {
-      int mo = ppu->mosaic;
-      int size = PPU_mosaicSize(ppu);
-      bool en = (mo & 0x0f) != 0;
-      if (line == 1) ppu->mosaicVcounter = en ? size + 1 : 0;
-      if (ppu->mosaicVcounter && !--ppu->mosaicVcounter)
-        ppu->mosaicVcounter = en ? size : 0;
-      ppu->mosaicVoffset = en ? size - ppu->mosaicVcounter : 0;
-    }
     // Cache the brightness computation
     if (PPU_brightness(ppu) != ppu->lastBrightnessMult) {
       uint8_t ppu_brightness = PPU_brightness(ppu);
@@ -997,7 +984,7 @@ static void PpuDrawBackgroundBig(Ppu *ppu, PpuPixelPrioBufs *dstbuf, uint y,
   PpuWindows win;
   IS_SCREEN_WINDOWED(ppu, sub, layer) ? PpuWindows_Calc(&win, ppu, layer, y)
                                       : PpuWindows_Clear(&win, ppu, layer, y);
-  const int sy = (int)(mosaic ? (int)y - ppu->mosaicVoffset : y) + ppu->vScroll[layer];
+  const int sy = (int)(mosaic ? ppu->mosaicModulo[y] : y) + ppu->vScroll[layer];
   const int tileadr = PPU_bgTileAdr(ppu, layer);
   const int words = (bpp == 4) ? 16 : 8;          /* vram words per 8x8 char */
   const unsigned pal_shift = (bpp == 4) ? 6 : 8;
@@ -1409,7 +1396,7 @@ static void PpuDrawBackground_4bpp_mosaic(Ppu *ppu,
     return;  // layer is completely hidden
   PpuWindows win;
   IS_SCREEN_WINDOWED(ppu, sub, layer) ? PpuWindows_Calc(&win, ppu, layer, y) : PpuWindows_Clear(&win, ppu, layer, y);
-  y = (uint)((int)y - ppu->mosaicVoffset) + ppu->vScroll[layer];
+  y = ppu->mosaicModulo[y] + ppu->vScroll[layer];
   int sc_offs = PPU_bgTilemapAdr(ppu, layer) + (((y >> 3) & 0x1f) << 5);
   if ((y & 0x100) && PPU_bgTilemapHigher(ppu, layer))
     sc_offs += PPU_bgTilemapWider(ppu, layer) ? 0x800 : 0x400;
@@ -1598,7 +1585,7 @@ static void PpuDrawBackground_2bpp_mosaic(Ppu *ppu, PpuPixelPrioBufs *dstbuf, in
     return;  // layer is completely hidden
   PpuWindows win;
   IS_SCREEN_WINDOWED(ppu, sub, layer) ? PpuWindows_Calc(&win, ppu, layer, y) : PpuWindows_Clear(&win, ppu, layer, y);
-  y = (uint)((int)y - ppu->mosaicVoffset) + ppu->vScroll[layer];
+  y = ppu->mosaicModulo[y] + ppu->vScroll[layer];
   int sc_offs = PPU_bgTilemapAdr(ppu, layer) + (((y >> 3) & 0x1f) << 5);
   if ((y & 0x100) && PPU_bgTilemapHigher(ppu, layer))
     sc_offs += PPU_bgTilemapWider(ppu, layer) ? 0x800 : 0x400;
@@ -1667,7 +1654,7 @@ static void PpuDrawBackground_mode7(Ppu *ppu, PpuPixelPrioBufs *dstbuf, uint y, 
   clippedV = (clippedV & 0x2000) ? (clippedV | ~1023) : (clippedV & 1023);
   uint8 mosaic_enabled = PPU_mosaicEnabled(ppu, 0);
   if (mosaic_enabled)
-    y = (uint)((int)y - ppu->mosaicVoffset);
+    y = ppu->mosaicModulo[y];
   uint32 ry = PPU_m7yFlip(ppu) ? 255 - y : y;
   uint32 m7startX = (ppu->m7matrix[0] * clippedH & ~63) + (ppu->m7matrix[1] * ry & ~63) +
     (ppu->m7matrix[1] * clippedV & ~63) + (xCenter << 8);

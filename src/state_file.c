@@ -31,6 +31,13 @@ extern uint64_t g_apu_last_sync_cycles;
 extern uint64_t g_apu_last_sync_master;
 extern CpuState g_cpu;
 
+/* Marca de carga: la pone una carga con éxito. La lee RunOneFrameOfGame
+ * (so_rtl.c): si está puesta en el primer frame, cpu_state_init NO debe
+ * correr, porque borra registros y relojes cargados. Así la carga manual
+ * con F1 ya funcionaba, pero la carga al arrancar (SNESRECOMP_LOAD_STATE)
+ * perdía el estado en el primer frame. */
+int g_state_file_cpu_loaded = 0;
+
 // 4-byte magic + 4-byte version lets us evolve the format.
 #define L3_SNAP_MAGIC 0x4c33534e  /* "L3SN" */
 #define L3_SNAP_VERSION 2
@@ -228,6 +235,10 @@ int debug_server_save_state_file(const char *path) {
 }
 
 void RtlPostLoadReanchorApu(void) {
+    /* El haz restaurado (hPos/vPos) corresponde al reloj restaurado: el
+     * contador host beamMasterLast no viaja en el save y debe seguir a el
+     * para no avanzar el haz de golpe ni restar al reves en $4210. */
+    g_snes->beamMasterLast = g_cpu.master_cycles;
     g_apu_last_sync_master = g_cpu.master_cycles;
     g_apu_last_sync_cycles = g_apu_pace_cycles_estimate;
     extern void interp_bridge_reset_dynamic_cache(void);
@@ -269,8 +280,9 @@ int debug_server_load_state_file(const char *path) {
                 path, fs.error, cpu_err, pace_err);
         return 1;
     }
-    /* Sync recompiled CpuState -> LLE Cpu so PPU/DMA/timing agree */
+    /* Sync recompiled CpuState -> LLE Cpu so PPU/DMA/timing agree. */
     sync_g_cpu_to_snes_cpu();
+    g_state_file_cpu_loaded = 1;
     fprintf(stderr, "[load] %zu bytes <- %s\n", fs.total + 8, path);
     return 0;
 }

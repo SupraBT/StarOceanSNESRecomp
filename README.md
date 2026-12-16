@@ -7,8 +7,8 @@ profiles (`config/`) and the CMake build. It contains **no ROM** and no
 game assets. You must supply your own legally obtained dump of
 *Star Ocean (Japan)* (Super Famicom, 1996) to run the game.
 
-Version in this export: StarOceanRecomp `126a319` +
-snesrecomp `657568ad` (includes the mosaic transition fix, BEAM 22.116).
+Version in this export: StarOceanRecomp `3bdfa37` +
+snesrecomp `e0eccf44` (combat NMI fix and transition mosaic fix).
 
 ## 1. The ROM (you provide it)
 

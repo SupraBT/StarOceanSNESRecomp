@@ -50,11 +50,8 @@ struct Snes {
   uint16_t hTimer;
   uint16_t vTimer;
   bool inNmi;
-  bool nmi_pending;   /* NMI latch armado por el haz y aún no entregado al CPU.
-                       * Se pone en snes_advance_beam() (v==225) y se limpia
-                       * solo al entregar el NMI, no al leer $4210. Así el
-                       * NMI no se pierde si el invitado lee $4210 entre
-                       * rodajas de ejecución. */
+  bool _reserved_nmi; /* Sin uso. Reservado para no cambiar el layout del
+                       * savestate (snes_saveload). */
   bool inIrq;
   bool inVblank;
   // joypad

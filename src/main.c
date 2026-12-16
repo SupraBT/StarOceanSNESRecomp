@@ -1687,6 +1687,22 @@ error_reading:;
         return 1;
     }
 
+    /* Carga de estado al arrancar (dev, SNESRECOMP_LOAD_STATE=<ruta>): carga
+     * el fichero L3SN guardado con Shift+F1..F10 antes del primer frame.
+     * Sin esta carga, diagnosticar un punto tardio exige rejugar la pelicula
+     * desde el arranque. Inerte sin la variable. No usar junto con replay:
+     * el estado ya trae el reloj del invitado del instante guardado. */
+    {
+        const char *_ls = getenv("SNESRECOMP_LOAD_STATE");
+        if (_ls && *_ls) {
+            if (debug_server_load_state_file(_ls) != 0) {
+                fprintf(stderr, "[loadstate] FATAL: no he podido cargar '%s'; salgo.\n", _ls);
+                return 1;
+            }
+            fprintf(stderr, "[loadstate] estado cargado: %s\n", _ls);
+        }
+    }
+
     {
         extern void debug_server_set_ram(uint8_t *ram, uint32_t ram_size);
         debug_server_set_ram(snes->ram, 0x20000);
