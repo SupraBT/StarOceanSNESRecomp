@@ -23,6 +23,10 @@
 #include "keybinds.h"
 #include "launcher.h"
 #include "launcher_cache.h"
+#if defined(RECOMP_LAUNCHER)
+#include "recomp_launcher.h"
+#include "launcher_profile.h"
+#endif
 #include "framedump.h"
 #include "cpu_state.h"
 #include "cpu_trace.h"
@@ -1532,6 +1536,15 @@ int main(int argc, char** argv) {
     int mods_ready = 0;
     {
         int rom_resolved_by_launcher = 0;
+        static const uint8_t kSoRomSha256[32] = {
+            0xEF, 0xAE, 0x37, 0xBE, 0x83, 0x2D, 0x0E, 0xA1,
+            0x49, 0x07, 0x84, 0xD5, 0x7B, 0xEF, 0x00, 0x76,
+            0x1A, 0x8B, 0xF0, 0xB5, 0xBC, 0xEF, 0x9C, 0x23,
+            0xF5, 0x58, 0xE0, 0x63, 0x44, 0x1C, 0x38, 0x76
+        };
+        static const char *const kSoRomSha1Hex[1] = {
+            "a616ee3466256482bc0adc11f1fda7c30e66ef8d"
+        };
 
 #if defined(SNES_LAUNCHER) || defined(RECOMP_LAUNCHER)
         int headless = start_paused || (script_file != NULL) || (framedump_dir != NULL);
@@ -1554,8 +1567,74 @@ int main(int argc, char** argv) {
         }
 
         if (want_launcher) {
-            // TODO: launcher GUI
+            host_report_breadcrumb("launcher: opening GUI");
+#if defined(RECOMP_LAUNCHER)
+            RecompLauncherCSettings ls;
+            memset(&ls, 0, sizeof(ls));
+            ls.output_method = g_config.output_method;
+            ls.window_scale = g_config.window_scale ? g_config.window_scale : 2;
+            ls.fullscreen = g_config.fullscreen;
+            ls.ignore_aspect = g_config.ignore_aspect_ratio;
+            ls.linear_filter = g_config.linear_filtering;
+            ls.widescreen = g_config.widescreen;
+            ls.enable_audio = g_config.enable_audio;
+            ls.audio_freq = g_config.audio_freq;
+            ls.volume = 100;
+            ls.player_src[0] = g_config.enable_gamepad[0] ? 2 : 1;
+            ls.player_src[1] = g_config.enable_gamepad[1] ? 2 : 0;
+            ls.deadzone[0] = ls.deadzone[1] = g_config.gamepad_deadzone * 100 / 32767;
+            ls.skip_launcher = g_config.skip_launcher;
+            ls.msu1_enabled = 0;
+
+            char init_rom[512]; init_rom[0] = '\0';
+            snesrecomp_rom_cache_read(init_rom, sizeof(init_rom));
+
+            RecompLauncherCGameInfo gi;
+            memset(&gi, 0, sizeof(gi));
+            launcher_profile_apply("snes", &gi);
+            gi.name = "Star Ocean";
+            gi.region = "Japan";
+            gi.sram_path = "saves/save.srm";
+            gi.expected_crc = 0x3DBDFDBF;
+            gi.has_expected_crc = 1;
+            gi.known_sha256 = &kSoRomSha256;
+            gi.num_known_sha256 = 1;
+            gi.known_sha1_hex = kSoRomSha1Hex;
+            gi.num_known_sha1 = 1;
+            gi.num_players = 1;
+            gi.msu1_supported = 0;
+            gi.config_path = config_file;
+
+            int act = recomp_launcher_run_window(
+                "Star Ocean (Japan)", &ls, &gi, ".", init_rom,
+                rom_path_buf, sizeof(rom_path_buf));
+            host_report_breadcrumb("launcher: action=%d rom=%s", act,
+                                   rom_path_buf[0] ? rom_path_buf : "(none)");
+            if (act == RECOMP_LAUNCHER_RESULT_QUIT)
+                return 0;
+            if (act == RECOMP_LAUNCHER_RESULT_LAUNCH && rom_path_buf[0]) {
+                g_config.output_method = (uint8)ls.output_method;
+                g_config.window_scale = (uint8)ls.window_scale;
+                g_config.fullscreen = (uint8)ls.fullscreen;
+                g_config.ignore_aspect_ratio = ls.ignore_aspect != 0;
+                g_config.linear_filtering = ls.linear_filter != 0;
+                g_config.widescreen = ls.widescreen != 0;
+                g_config.enable_audio = ls.enable_audio != 0;
+                g_config.audio_freq = (uint16)ls.audio_freq;
+                g_config.enable_gamepad[0] = ls.player_src[0] == 2;
+                g_config.enable_gamepad[1] = ls.player_src[1] == 2;
+                g_config.gamepad_deadzone = ls.deadzone[0] * 32767 / 100;
+                g_config.skip_launcher = ls.skip_launcher != 0;
+                if (config_file) {
+                    WriteConfigFile(config_file);
+                    ConfigReloadKeyMap(config_file);
+                }
+                snesrecomp_rom_cache_write(rom_path_buf);
+                rom_resolved_by_launcher = 1;
+            }
+#else
             fprintf(stderr, "GUI launcher not implemented in minimal test build\n");
+#endif
         }
 #endif
 
@@ -1565,12 +1644,6 @@ int main(int argc, char** argv) {
                 (char *)((argc >= 1 && argv[0]) ? argv[0] : "")
             };
             int la_argc = (la_argv[1][0] != '\0') ? 2 : 1;
-            static const uint8_t kSoRomSha256[32] = {
-                0xEF, 0xAE, 0x37, 0xBE, 0x83, 0x2D, 0x0E, 0xA1,
-                0x49, 0x07, 0x84, 0xD5, 0x7B, 0xEF, 0x00, 0x76,
-                0x1A, 0x8B, 0xF0, 0xB5, 0xBC, 0xEF, 0x9C, 0x23,
-                0xF5, 0x58, 0xE0, 0x63, 0x44, 0x1C, 0x38, 0x76
-            };
             if (!snesrecomp_launcher_resolve_rom_sha256(la_argc, la_argv, rom_path_buf,
                                                         sizeof(rom_path_buf), kSoRomSha256)) {
                 return 1;

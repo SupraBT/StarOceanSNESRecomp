@@ -112,6 +112,42 @@ snesrecomp_target_post_mortem(StarOcean TIER2)
 # SDL integration
 snesrecomp_target_sdl(StarOcean)
 
+# Shared recomp-ui pre-boot launcher (ROM picker, Play, settings, hotkeys).
+set(RECOMP_UI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui" CACHE PATH
+    "Path to recomp-ui")
+include(${RECOMP_UI_ROOT}/recomp_ui.cmake)
+# Star Ocean custom skin: golden theme (theme_game.ini), wordmark logo staged
+# as the brand mark, and Cover.png as the box art. stb_image sniffs PNG/JPEG by
+# content, so the .tga staging names load fine. Missing files are skipped.
+# The brand is drawn INVISIBLE (kSoHeaderBrandingBakedInBg): it only reserves
+# its layout space — the visible branding is baked into the background image.
+recomp_target_launcher_ui(StarOcean CONSOLE snes
+    BOXART    "${CMAKE_CURRENT_SOURCE_DIR}/StarOceanGUI/Cover.png"
+    BRAND     "${CMAKE_CURRENT_SOURCE_DIR}/StarOceanGUI/Star_Ocean_Up_Logo.png"
+    THEME     "${CMAKE_CURRENT_SOURCE_DIR}/StarOceanGUI/theme_game.ini")
+
+# Star Ocean button skin: trimmed button artwork staged as btn_*.tga next to
+# the exe. The launcher backend draws each staged image over its widget (the
+# PLAY CTA consumes btn_play.tga for now); a missing file keeps the stock
+# button, so this is safe on any machine that lacks the assets.
+set(SO_GUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/StarOceanGUI")
+add_custom_command(TARGET StarOcean POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:StarOcean>/assets/img
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_play.png"      $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_play.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_settings.png"  $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_settings.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_browse.png"    $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_browse.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_import.png"    $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_import.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_clear.png"     $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_clear.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/btn_configure.png" $<TARGET_FILE_DIR:StarOcean>/assets/img/btn_configure.tga
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/Background4.jpg"  $<TARGET_FILE_DIR:StarOcean>/assets/img/background.jpg
+    # StarOcean fork: ROM-selection card background (drawn by draw_game_panel
+    # over a transparent ChildBg; stb sniffs the PNG content despite the name).
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/Border_Select_Rom2.png" $<TARGET_FILE_DIR:StarOcean>/assets/img/panel_rom.tga
+    # StarOcean fork: controller (pad-configuration) card background, drawn by
+    # draw_player_panel over a transparent ChildBg.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SO_GUI_DIR}/Border_Configure_Pad.png" $<TARGET_FILE_DIR:StarOcean>/assets/img/panel_pad.tga
+    VERBATIM)
+
 # Link libraries
 target_link_libraries(StarOcean PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
 if(NOT WIN32)
