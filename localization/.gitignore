@@ -1,0 +1,14 @@
+# Never commit the ROM or the extracted game text.
+*.sfc
+*.smc
+unified_canon.json
+translation_template.json
+extraction_report.txt
+__pycache__/
+
+
+
+
+
+
+
